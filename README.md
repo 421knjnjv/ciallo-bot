@@ -18,7 +18,7 @@
 ## 本地验收
 
 ```bash
-python3 -B -m pip install pytest
+python3 -B -m pip install -r requirements.txt pytest
 python3 -B tools/run_all_tests.py
 python3 -B tools/plugin_manifest.py --check --config examples/config.example.json
 python3 -B tools/audit_public_tree.py --check-files --check-sensitive --strict
