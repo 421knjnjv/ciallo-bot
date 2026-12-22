@@ -75,7 +75,7 @@ class AuthMixin:
     def verify_totp(self, code):
         """验证 6 位动态码：±1 步容错，同一个码只能用一次（加锁原子消费）。"""
         code = re.sub(r'\D', '', str(code or ''))
-        if len(code) != 6:
+        if len(code) != 6 or not code.isascii():
             return False
         now = int(time.time() // 30)
         with self._totp_lock:
@@ -109,10 +109,9 @@ class AuthMixin:
         if not self.key or not token or '.' not in token:
             return False
         exp_text, sig = token.split('.', 1)
-        try:
-            exp = int(exp_text)
-        except ValueError:
+        if not re.fullmatch(r'[1-9][0-9]{0,19}', exp_text) or not re.fullmatch(r'[0-9a-f]{32}', sig):
             return False
+        exp = int(exp_text)
         if exp < time.time():
             return False
         return hmac.compare_digest(sig, self.sign(purpose, exp))

@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -59,9 +60,10 @@ SECRET_PATTERNS = (
 CREDENTIAL_KEYS = frozenset((
     'password', 'passwd', 'secret', 'token', 'api_key', 'apikey',
     'private_key', 'access_key', 'client_secret', 'receive_token',
+    'balance_key', 'authorization',
 ))
 PLACEHOLDER_VALUES = re.compile(
-    r'^(|CHANGE_ME|REPLACE_ME|TODO|placeholder|example|.*\$\{.*\}|<.*>)$', re.I)
+    r'(?:CHANGE_ME|REPLACE_ME|TODO|placeholder|example|\$\{[A-Z_][A-Z0-9_]*\}|<[A-Z][A-Z0-9_ -]*>)', re.I)
 
 PRIVATE_IPV4 = re.compile(
     r'\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|'
@@ -85,13 +87,41 @@ def _is_test_path(rel):
     return bool(parts) and parts[0] in TEST_DIR_NAMES
 
 
-def _iter_files(root):
-    for dirpath, dirnames, filenames in os.walk(root):
+def _git_metadata(root):
+    metadata = os.path.join(root, '.git')
+    if os.path.islink(metadata) or not (os.path.isdir(metadata) or os.path.isfile(metadata)):
+        return False
+    env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    try:
+        result = subprocess.run(
+            ['git', '-C', root, 'rev-parse', '--show-toplevel', '--absolute-git-dir'],
+            env=env, capture_output=True, check=True, timeout=5)
+        top, git_dir = map(os.fsdecode, result.stdout.splitlines())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    return (os.path.realpath(top) == os.path.realpath(root)
+            and (os.path.isfile(metadata) or os.path.realpath(git_dir) == os.path.realpath(metadata)))
+
+
+def _iter_files(root, skip_git):
+    def fail(error):
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=fail):
+        if dirpath == root and skip_git:
+            if '.git' in dirnames:
+                dirnames.remove('.git')
+            if '.git' in filenames:
+                filenames.remove('.git')
         dirnames.sort()
-        for name in sorted(filenames):
-            full = os.path.join(dirpath, name)
-            rel = os.path.relpath(full, root).replace(os.sep, '/')
-            yield rel, full
+        for directory, names in ((True, dirnames), (False, sorted(filenames))):
+            for name in names:
+                full = os.path.join(dirpath, name)
+                if (directory and name not in FORBIDDEN_ANY_DIRS and not os.path.islink(full)
+                        and (dirpath != root or name not in FORBIDDEN_ROOT_DIRS)):
+                    continue
+                rel = os.path.relpath(full, root).replace(os.sep, '/')
+                yield rel, full, directory
 
 
 def _looks_text(path, rel):
@@ -113,20 +143,23 @@ def _read_text(path):
 
 
 # ---------------------------------------------------------------- 文件检查
-def check_files(root):
+def check_files(root, skip_git=False):
     errors = []
     warnings = []
     total = 0
-    for rel, full in _iter_files(root):
-        total += 1
+    for rel, full, directory in _iter_files(root, skip_git):
+        total += not directory
         parts = rel.split('/')
         name = parts[-1]
-        if len(parts) > 1 and parts[0] in FORBIDDEN_ROOT_DIRS:
+        if (directory or len(parts) > 1) and parts[0] in FORBIDDEN_ROOT_DIRS:
             errors.append('%s: 禁止的根目录内容（%s）' % (rel, parts[0]))
             continue
-        bad_dir = next((part for part in parts[:-1] if part in FORBIDDEN_ANY_DIRS), None)
+        bad_dir = next((part for part in (parts if directory else parts[:-1]) if part in FORBIDDEN_ANY_DIRS), None)
         if bad_dir:
             errors.append('%s: 位于禁止目录 %s 内' % (rel, bad_dir))
+            continue
+        if name == '.git' or os.path.islink(full) or not os.path.isfile(full):
+            errors.append('%s: 禁止的元数据文件、链接或特殊文件' % rel)
             continue
         matched = next((pat for pat in FORBIDDEN_NAME_PATTERNS if pat.search(name)), None)
         if matched:
@@ -134,11 +167,10 @@ def check_files(root):
             continue
         if name.lower().endswith(ALLOWED_BINARY_SUFFIXES):
             continue
-        if not _looks_text(full, rel):
-            if _read_text(full) is None:
-                errors.append('%s: 非文本二进制文件（未在白名单）' % rel)
-            else:
-                warnings.append('%s: 文本文件扩展名不在常规列表' % rel)
+        if _read_text(full) is None:
+            errors.append('%s: 文件无法以 UTF-8 文本读取' % rel)
+        elif not _looks_text(full, rel):
+            warnings.append('%s: 文本文件扩展名不在常规列表' % rel)
     return {'files': total, 'errors': errors, 'warnings': warnings}
 
 
@@ -146,6 +178,9 @@ def check_files(root):
 def _scan_json_credentials(rel, text, errors, warnings):
     try:
         data = json.loads(text)
+    except RecursionError:
+        errors.append('%s: JSON 嵌套过深，无法检查凭据' % rel)
+        return
     except (ValueError, TypeError):
         return
     is_example = rel.startswith('examples/') or rel.endswith('.example.json')
@@ -154,9 +189,11 @@ def _scan_json_credentials(rel, text, errors, warnings):
         if isinstance(node, dict):
             for key, value in node.items():
                 child = '%s.%s' % (path, key) if path else str(key)
-                norm = str(key).strip().lower()
-                if isinstance(value, str) and norm in CREDENTIAL_KEYS:
-                    if value and not PLACEHOLDER_VALUES.match(value):
+                norm = key.strip().lower()
+                credential_key = norm in CREDENTIAL_KEYS or (
+                    norm == 'key' and rel.rsplit('/', 1)[-1] != 'panel.json')
+                if isinstance(value, str) and credential_key:
+                    if value and not PLACEHOLDER_VALUES.fullmatch(value):
                         msg = '%s: JSON 字段 %s 存在非空字面量（长度 %d）' % (
                             rel, child, len(value))
                         if is_example:
@@ -164,7 +201,7 @@ def _scan_json_credentials(rel, text, errors, warnings):
                         else:
                             warnings.append(msg)
                 elif isinstance(value, bool):
-                    if norm in CREDENTIAL_KEYS:
+                    if credential_key:
                         warnings.append('%s: JSON 字段 %s 为布尔值，请确认语义' % (rel, child))
                 else:
                     walk(value, child)
@@ -172,19 +209,20 @@ def _scan_json_credentials(rel, text, errors, warnings):
             for index, item in enumerate(node):
                 walk(item, '%s[%d]' % (path, index))
 
-    walk(data, '')
+    try:
+        walk(data, '')
+    except RecursionError:
+        errors.append('%s: JSON 嵌套过深，无法检查凭据' % rel)
 
 
-def check_sensitive(root):
+def check_sensitive(root, skip_git=False):
     errors = []
     warnings = []
     scanned = 0
-    for rel, full in _iter_files(root):
+    for rel, full, directory in _iter_files(root, skip_git):
         if rel == 'tools/audit_public_tree.py':
             continue
-        if _read_text(full) is None:
-            continue
-        if not _looks_text(full, rel):
+        if directory or os.path.islink(full) or not os.path.isfile(full):
             continue
         text = _read_text(full)
         if text is None:
@@ -258,12 +296,15 @@ def main(argv=None):
         return 2
     failed = False
     reports = []
-    if args.check_files:
-        report = check_files(root)
-        reports.append(('files', report))
-    if args.check_sensitive:
-        report = check_sensitive(root)
-        reports.append(('sensitive', report))
+    skip_git = _git_metadata(root)
+    try:
+        if args.check_files:
+            reports.append(('files', check_files(root, skip_git)))
+        if args.check_sensitive:
+            reports.append(('sensitive', check_sensitive(root, skip_git)))
+    except OSError:
+        print('无法完整遍历待检查目录', file=sys.stderr)
+        return 2
     for label, report in reports:
         errors = _dedupe(report['errors'])
         warnings = _dedupe(report['warnings'])

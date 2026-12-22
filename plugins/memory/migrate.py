@@ -71,9 +71,9 @@ def import_memory_json(store, path, stats, log=None):
     return cutoff
 
 
-def import_logs(store, data_dir, cutoff, stats, log=None, limit_files=None):
+def import_logs(store, data_dir, cutoff, stats, log=None, limit_files=None, *, logs_dir=None):
     """按时间顺序导入 chat 日志里比 memory.json 更新的记录（DL1 落地，不挤窗口）。"""
-    files = sorted(glob.glob(os.path.join(data_dir, 'logs', 'chat-*.jsonl')))
+    files = sorted(glob.glob(os.path.join(logs_dir or os.path.join(data_dir, 'logs'), 'chat-*.jsonl')))
     if limit_files:
         files = files[-limit_files:]
     rows = []
@@ -185,7 +185,8 @@ def promote_windows(store, live_max=60, log=None):
     return moved
 
 
-def run(store, data_dir, journal_dir, log=None, live_max=60, with_journal=False):
+def run(store, data_dir, journal_dir, log=None, live_max=60, with_journal=False,
+        *, memory_file=None, logs_dir=None):
     stats = {'windows': 0, 'summaries': 0, 'archived': 0, 'logs': 0, 'journal': 0, 'errors': []}
     if store.read_only:
         from .store import ReadOnlyError
@@ -197,8 +198,8 @@ def run(store, data_dir, journal_dir, log=None, live_max=60, with_journal=False)
         if store._meta('migrated_at'):
             stats['skipped'] = 'already'
             return stats
-        cutoff = import_memory_json(store, os.path.join(data_dir, 'memory.json'), stats, log)
-        import_logs(store, data_dir, cutoff, stats, log)
+        cutoff = import_memory_json(store, memory_file or os.path.join(data_dir, 'memory.json'), stats, log)
+        import_logs(store, data_dir, cutoff, stats, log, logs_dir=logs_dir)
         if with_journal:
             import_journal(store, journal_dir, stats, log)
         promote_windows(store, live_max, log)

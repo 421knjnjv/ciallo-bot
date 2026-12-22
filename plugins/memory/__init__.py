@@ -28,7 +28,7 @@ LIVE_MAX = 60
 class MemoryService:
     """门面：外面只看这一层，换后端不动调用方。"""
 
-    def __init__(self, base, conf=None, logger=None):
+    def __init__(self, base, conf=None, logger=None, *, migration_sources=None):
         conf = conf or {}
         self.log = logger
         self.backend = 'sqlite' if str(conf.get('backend') or '').lower() == 'sqlite' else 'json'
@@ -59,7 +59,7 @@ class MemoryService:
                     from . import migrate
                     self.migrate_stats = migrate.run(
                         self.store, base, self.store.journal_dir, logger, self.live_max,
-                        bool(conf.get('migrate_journal')))
+                        bool(conf.get('migrate_journal')), **(migration_sources or {}))
                     if logger:
                         logger.info('记忆迁移完成：%s', self.migrate_stats)
             elif logger:
@@ -330,12 +330,18 @@ class MemoryPlugin(Plugin):
     def setup(self):
         conf = self.cfg('memory', {}) or {}
         base = self.cfg('app.data_dir') or 'data'
+        migration_sources = None
         if self.ctx.get('persona_card'):
             conf = dict(conf)
             for key, default in [('file', 'memory.json'), ('db', 'memory.db'), ('journal_dir', 'journal')]:
                 conf[key] = os.path.abspath(state_path(self.ctx, conf.get(key), default))
             base = os.path.dirname(conf['db'])
-        self.service = MemoryService(base, conf, logger=self.logger)
+            if str(conf.get('backend') or '').lower() == 'sqlite' and conf.get('migrate', True):
+                migration_sources = {
+                    'memory_file': conf['file'],
+                    'logs_dir': state_path(self.ctx, self.cfg('chatlog.dir'), 'logs'),
+                }
+        self.service = MemoryService(base, conf, logger=self.logger, migration_sources=migration_sources)
         self.provide('memory', self.service)
         self.service.on_trim = lambda payload: self.ctx.bus.emit('memory:trim', payload)
         # 先注入 media_lookup，再由它触发启动归档补偿（避免素材摘要行被丢弃）。

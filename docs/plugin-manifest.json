@@ -883,6 +883,7 @@
       "class": "MemoryPlugin",
       "config_keys": [
         "app.data_dir",
+        "chatlog.dir",
         "memory",
         "memory.digest_backlog",
         "memory.digest_min_batch",

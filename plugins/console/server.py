@@ -321,20 +321,19 @@ class ServerMixin:
                     form = parse_qs(raw.decode('utf-8', 'replace'))
                     password = (form.get('password') or [''])[0]
                     code = (form.get('code') or [''])[0]
+                    password_ok = bool(plugin.password) and hmac.compare_digest(
+                        password.encode('utf-8'), plugin.password.encode('utf-8'))
                     ip = self.client_address[0]
                     if plugin.blocked(ip):
                         return self._login_page('尝试太多次，10 分钟后再试', 429)
                     if plugin.auth in ('totp', 'password+totp'):
-                        password_ok = True
-                        if plugin.auth == 'password+totp':
-                            password_ok = bool(plugin.password) and hmac.compare_digest(
-                                password, plugin.password)
-                        if password_ok and plugin.verify_totp(code):
+                        totp_allowed = plugin.auth == 'totp' or password_ok
+                        if totp_allowed and plugin.verify_totp(code):
                             plugin.audit(ip, 'ok')
                             return self._login_ok()
                         plugin.audit(ip, 'fail')
-                        return self._login_page('动态码不对' if password_ok else '口令或动态码不对', 401)
-                    if plugin.password and hmac.compare_digest(password, plugin.password):
+                        return self._login_page('动态码不对' if totp_allowed else '口令或动态码不对', 401)
+                    if password_ok:
                         plugin.audit(ip, 'ok')
                         return self._login_ok()
                     plugin.audit(ip, 'fail')

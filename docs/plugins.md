@@ -263,7 +263,7 @@ DeepSeek / OpenAI 兼容接口
 
 配置段键名：`backend`, `db`, `digest_backlog`, `journal_dir`, `live_max`, `migrate`, `write_mode`
 
-源码引用的配置路径：`app.data_dir`, `memory`, `memory.digest_backlog`, `memory.digest_min_batch`, `memory.quiet_sec`
+源码引用的配置路径：`app.data_dir`, `chatlog.dir`, `memory`, `memory.digest_backlog`, `memory.digest_min_batch`, `memory.quiet_sec`
 
 ### mood
 

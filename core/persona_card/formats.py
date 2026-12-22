@@ -12,6 +12,7 @@ import yaml
 from .validation import PNG_LIMIT, TEXT_LIMIT, PersonaError, inspect_tree
 
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
 
 
 def _unique(items):
@@ -94,8 +95,11 @@ def png_json(raw):
         if pos == 8:
             if kind != b'IHDR' or length != 13:
                 break
-            width, height = struct.unpack_from('>II', body)
-            if not width or not height or width * height > 16000000:
+            width, height, depth, color, compression, filtering, interlace = struct.unpack('>IIBBBBB', body)
+            if (not width or not height or depth not in PNG_DEPTHS.get(color, ())
+                    or compression != 0 or filtering != 0 or interlace not in (0, 1)):
+                break
+            if width * height > 16000000:
                 raise PersonaError('TOO_LARGE')
         elif kind == b'IHDR':
             break

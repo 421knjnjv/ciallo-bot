@@ -21,7 +21,7 @@ OneBot API 使用 `onebot.token_env` 或 `onebot.token_file`。HTTP 上报使用
 
 口令模式使用 `console.password_env` 或 `console.password_file`。链接模式和 TOTP 模式读取 `console.key_file` 或 `console.totp_file`，可在首次启用相应模式时于数据目录创建私有文件。通过私有终端运行 `tools/console-link.py --config data/config.json` 或 `tools/console-totp.py show --config data/config.json`。链接和绑定材料仅供获授权操作者保存。
 
-`*_env` 存放环境变量名称。配置了环境来源时，其缺失或为空会报错。未指定环境来源时读取 `*_file`，其次兼容旧明文字段。密钥文件内容是一行凭据。
+`*_env` 存放环境变量名称。配置了环境来源时，其缺失或为空会报错。未指定环境来源时读取 `*_file`，其次兼容旧明文字段。使用普通 UTF-8 文件保存单行凭据。
 
 ## 回放与评测
 

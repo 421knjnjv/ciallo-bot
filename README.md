@@ -21,8 +21,9 @@
 python3 -B -m pip install pytest
 python3 -B tools/run_all_tests.py
 python3 -B tools/plugin_manifest.py --check --config examples/config.example.json
+python3 -B tools/audit_public_tree.py --check-files --check-sensitive --strict
 ```
 
-发布前在独立的待发布目录运行 `python3 -B tools/audit_public_tree.py --check-files --check-sensitive --strict`。该检查要求目录没有 Git 元数据、缓存、私有配置和运行数据。
+可以从仓库根目录直接运行严格审计。扫描跳过 Git 确认的根目录 `.git` 元数据，并检查工作树中的未跟踪文件。发布前再用 `--root` 对解包后的发布树执行同一检查。嵌套的 `.git`、未被识别为工作树元数据的 `.git`、缓存和运行数据都会被报告。
 
 完整许可条款见 [LICENSE](LICENSE)、[中文版](LICENSE.zh-CN.md) 和 [许可说明](README_NOTICE.md)。

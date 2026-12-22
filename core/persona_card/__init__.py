@@ -23,7 +23,7 @@ def _resolve(path):
 
 def _read(path, limit):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         with os.fdopen(fd, 'rb') as handle:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 raise PersonaError('PATH_INVALID')
@@ -120,6 +120,8 @@ class PersonaService:
 
     def candidate(self, *, reload=False):
         with self._lock:
+            if _resolve(self._path) != self._path:
+                raise PersonaError('PATH_INVALID')
             card = read_card(self._path, active=self._active, legacy_names=self._legacy_names)
             if card.id != self._card.id:
                 raise PersonaError('ID_CHANGED')
@@ -162,7 +164,14 @@ def load(config):
     if legacy:
         data_dir = config.get('app.data_dir') or 'data'
         names = values.get('names') or []
-        return PersonaService(_resolve(Path(data_dir) / legacy), legacy_names=names)
+        root = _resolve(Path(data_dir))
+        relative = Path(legacy)
+        if relative.is_absolute() or '..' in relative.parts:
+            raise PersonaError('PATH_INVALID')
+        path = _resolve(root / relative)
+        if not path.is_relative_to(root):
+            raise PersonaError('PATH_INVALID')
+        return PersonaService(path, legacy_names=names)
     raise PersonaError('REQUIRED')
 
 
