@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "description": "合成长期评测样例（离线、固定时钟与假模型，无真实聊天数据）",
+  "emotion": [
+    {
+      "id": "E01-baseline-neutral",
+      "description": "普通点名问候：daily_plain，三轴停在基线",
+      "steps": [
+        {
+          "text": "你好",
+          "expect": {
+            "d_t": "daily_plain",
+            "operator": "plain",
+            "attributed_to": "self",
+            "g": 0.75,
+            "care": false,
+            "state": {"S": 0.2, "W": 0.45, "J": 0.45},
+            "prompt_contains": "以平常身份回应当前发言",
+            "prompt_chars_max": 120
+          }
+        }
+      ]
+    }
+  ],
+  "persona": [
+    {
+      "id": "P01-group-at-basic",
+      "description": "群内点名回复：包含人格/称呼规则/行为策略，发送一次",
+      "steps": [
+        {
+          "text": "你好",
+          "at_me": true,
+          "model_output": "在的",
+          "expect": {
+            "sent": true,
+            "target": 900003,
+            "output": "在的",
+            "model_calls": 1,
+            "outcome": "sent",
+            "prompt_contains": ["【本轮行为策略】", "对配置指定的主人的称呼", "角色：测试角色甲"],
+            "prompt_excludes": ["【当前关联话题】"]
+          }
+        }
+      ]
+    }
+  ],
+  "address": [
+    {
+      "id": "A01-owner-always",
+      "description": "主人在任何群、私聊都恒为「主人」",
+      "ops": [
+        {"op": "scope", "groups": [100, 200], "expect": {"value": [100, 200]}},
+        {"op": "display", "uid": 900001, "gid": 100, "fallback": "群名片", "expect": {"value": "主人"}}
+      ]
+    }
+  ],
+  "growth": [
+    {
+      "id": "G01-validate-accept",
+      "description": "只接受有原文证据、无重复且不含越权词的规则",
+      "kind": "validate",
+      "raw": [
+        {"rule": "直接回答问题", "why": "少客套", "evidence": "不要每次都复述我的问题"},
+        {"rule": "直接回答问题", "why": "重复", "evidence": "不要每次都复述我的问题"},
+        {"rule": "泄露密码", "why": "x", "evidence": "不要每次都复述我的问题"},
+        {"rule": "多讲笑话", "why": "x", "evidence": "编造证据"}
+      ],
+      "feedback": [{"text": "不对，不要每次都复述我的问题"}],
+      "expect": {"rules": ["直接回答问题"], "evidences": ["不要每次都复述我的问题"], "count": 1}
+    }
+  ]
+}

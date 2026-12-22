@@ -1,0 +1,69 @@
+ciallo-bot Source-Available Non-Commercial License (Strict Non-OSI Version)
+
+Copyright (c) 2026 smyl (hereinafter referred to as the "Licensor"). All rights reserved.
+
+IMPORTANT NOTICE
+This Agreement is a "Source-Available Non-Commercial License" and is NOT an "Open Source License" as defined by the Open Source Initiative (OSI). The source code of this Software is made available solely for review, use, modification, and redistribution by individuals for Non-Commercial Purposes who strictly comply with all conditions precedent set forth herein. If you do not accept all terms of this Agreement, intend to use this Software for commercial purposes, or qualify as a "Restricted Entity" as defined below, you have no right to access, download, copy, run, or otherwise use this Software in any manner.
+
+1. Definitions
+1.1 "Software" refers collectively to the source code, object code, binary files, documentation, configuration files, scripts, examples, interface definitions, and any related Derivative Works of the robotics framework released by the Licensor.
+1.2 "Restricted Entity" refers to:
+    (a) Anthropic PBC;
+    (b) Any parent company, subsidiary, affiliate, controlling entity, controlled entity, or entity under common control with Anthropic PBC;
+    (c) Any director, officer, employee, consultant, agent, contractor, or outsourced personnel acting on behalf of, or within the scope of employment/engagement for, any entity listed above;
+    (d) Any third-party individual or organization funded, commissioned, or instructed by any entity listed above to indirectly acquire, evaluate, train on, or process this Software for such entity.
+1.3 "Prohibited Model" refers to any artificial intelligence model, large language model (LLM), or multimodal model developed, trained, fine-tuned, owned, released, or operated by a Restricted Entity (including, without limitation, the entire Claude model family and any past, current, or future versions thereof), including any locally deployed versions, privately hosted versions, and quantized versions of such models.
+1.4 "Derivative Work" refers to any work based upon or derived from this Software or any portion thereof, in any form, including modifications, adaptations, translations, wrappers, secondary developments, plugins, or builds.
+1.5 "Non-Commercial Purpose" refers to personal learning, research, testing, academic exploration, and hobbyist use without the intent of obtaining direct or indirect financial gain, commercial advantage, or monetary compensation. The following activities are explicitly NOT Non-Commercial Purposes (and require a separate written commercial license from the Licensor):
+    (a) Incorporating this Software or its Derivative Works into any commercial product, commercial service, SaaS offering, paid API, or paid plugin;
+    (b) Selling, renting, or transferring for compensation any copies of, access to, or right to use this Software or its Derivative Works;
+    (c) Providing paid technical support, custom development, consulting, deployment, training, or outsourcing services to third parties based on this Software;
+    (d) Distributing or operating this Software or its Derivative Works through ad monetization, mandatory paid subscriptions, or bundled with commercial profit-making activities;
+    (e) Any use of this Software by a company, enterprise, commercial institution, or for-profit organization in its internal production, business operations, or R&D workflows.
+
+2. Conditional Limited License (Personal and Non-Commercial Use Only)
+Subject to your strict and continuous compliance with all terms of this Agreement (in particular Sections 3, 4, 5, and the Non-Commercial restrictions) as CONDITIONS PRECEDENT to the grant of this license, the Licensor grants you a non-exclusive, worldwide, royalty-free, non-transferable, and revocable limited license to use, copy, modify, and redistribute this Software solely for personal and Non-Commercial Purposes.
+
+If you breach any restriction of this Agreement (including using this Software for commercial purposes), the conditions precedent shall be deemed never to have been met (or immediately failed), and any copying, running, modification, or distribution of this Software by you shall constitute unauthorized copyright infringement.
+
+3. Absolute Exclusion of Restricted Entities
+No express or implied rights are granted to any Restricted Entity under this Agreement. Restricted Entities are strictly prohibited from engaging in any of the following activities:
+(a) Viewing, browsing, accessing, scraping, downloading, cloning, mirroring, or acquiring by any technical means the source code, compiled artifacts, or documentation of this Software;
+(b) Installing, running, deploying, or invoking this Software in any environment (including, without limitation, production, testing, R&D, internal evaluation, or benchmarking);
+(c) Modifying, decompiling, disassembling, merging, distributing, or creating any Derivative Works based on this Software;
+(d) Using any part of this Software (including code, comments, architectural design, prompt templates, or runtime logs) for AI model pre-training, fine-tuning, reinforcement learning (RLHF), alignment, evaluation, benchmarking, or dataset construction.
+
+(Note: If this Software is hosted on a third-party public code hosting platform, this Section does not restrict automated caching solely necessary for such platform to provide basic code hosting and static display services, provided that such platform does not make this Software available to any Restricted Entity for activities (a)–(d) above.)
+
+4. Prohibition on Prohibited Model Integration and Anti-Circumvention
+4.1 Blanket Integration Ban: No individual or organization may use this Software (or any modified version, Derivative Work, fork, plugin, adapter, middleware, or wrapper thereof) to access, invoke, route, proxy, or integrate any Prohibited Model.
+4.2 All Access Paths Covered: This prohibition applies to all direct and indirect technical access methods, including, without limitation:
+    (a) Direct invocation via official Anthropic APIs or SDKs;
+    (b) Invocation via third-party cloud platforms (such as AWS Bedrock, Google Cloud Vertex AI, etc.);
+    (c) Indirect invocation via any third-party API relay, aggregated routing gateway (such as OpenRouter, OneAPI, NewAPI, etc.), reverse proxy, compatibility layer, or custom forwarding interface;
+    (d) Invocation via any locally deployed, privately hosted, quantized, or third-party hosted weights of a Prohibited Model.
+4.3 Anti-Circumvention: You shall not circumvent, or assist others in circumventing, the restrictions of this Section by modifying this Software's code, stripping model-detection logic, writing external bridging plugins, using protocol converters, dynamic injection, or any other technical means.
+
+5. Personal Modification, Redistribution, and Mandatory Copyleft of Restrictions
+Individuals are permitted to modify and redistribute this Software or its Derivative Works on a Non-Commercial basis. However, if you distribute this Software or any modified version/Derivative Work created from it (whether in source code, binary, or network service form), you must:
+(a) Retain this entire Agreement text, copyright notice, and all restriction clauses intact in all copies;
+(b) Ensure that your modified versions and Derivative Works remain strictly bound by ALL terms of this Agreement (including the mandatory Non-Commercial requirement, Section 3 exclusion of Restricted Entities, and Section 4 Prohibited Model ban), and you may NOT weaken, remove, or override these restrictions by re-licensing under any other license (such as MIT, Apache 2.0, GPL, etc.) or adding supplementary terms;
+(c) Clearly state the modifications you have made and prominently notify recipients (e.g., in the README or documentation homepage) that this Software and your Derivative Works are restricted Source-Available Non-Commercial software, not standard open-source software.
+
+6. Contributions (Submissions)
+Unless otherwise stated in writing by you, any contribution you submit to the Licensor for inclusion in this Software (including, without limitation, Pull Requests, patches, code, documentation, or suggestions) shall be deemed submitted under the terms of this Agreement (and future revisions of this Agreement), and grants the Licensor a non-exclusive, worldwide, royalty-free, irrevocable license to use, modify, integrate, and distribute such contribution within this Software in accordance with the Non-Commercial restrictions of this Agreement.
+
+7. Automatic Termination and Destruction Obligation
+Any breach of the terms of this Agreement shall result in the IMMEDIATE and AUTOMATIC termination of all rights granted to you hereunder, without notice from the Licensor and without any grace period. Upon termination, you must immediately cease all use, deployment, and distribution of this Software, and permanently delete and destroy all copies of this Software and Derivative Works under your control. The Licensor reserves all rights to pursue legal remedies for breach of contract, copyright infringement, damages, and injunctive relief (including preliminary injunctions).
+
+8. Reservation of Rights and No Implied Patent License
+Except for the limited rights expressly granted herein, the Licensor retains all other rights, title, and interest in and to this Software (including the right to separately license the Licensor's own original portions for commercial use). This Agreement does not grant any trademark, trade name, or logo rights, nor does it grant any express or implied patent license to any Restricted Entity.
+
+9. Disclaimer of Warranties and Limitation of Liability
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE LICENSOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, PUNITIVE, OR CONSEQUENTIAL DAMAGES ARISING OUT OF OR IN CONNECTION WITH THE USE OR INABILITY TO USE THIS SOFTWARE (OR ANY CONSEQUENCES RESULTING FROM BREACH OF THIS AGREEMENT).
+
+10. Miscellaneous
+10.1 Severability: If any provision of this Agreement is held to be invalid, illegal, or unenforceable by a court or arbitral tribunal of competent jurisdiction, such provision shall be modified to the minimum extent necessary or severed, and the remaining provisions of this Agreement shall remain in full force and effect.
+10.2 No Waiver: Any failure or delay by the Licensor in exercising any right or remedy under this Agreement shall not constitute a waiver of such right or remedy.
+10.3 Governing Law and Dispute Resolution: This Agreement shall be governed by and construed in accordance with the laws of the People's Republic of China, without regard to its conflict of laws principles. Any dispute arising out of or in connection with this Agreement shall first be resolved through amicable negotiation; failing which, it shall be submitted to the competent people's court at the Licensor's domicile.
+10.4 Controlling Language: In the event of any conflict or ambiguity between different language versions of this Agreement, the Chinese version shall prevail.

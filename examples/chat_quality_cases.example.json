@@ -1,0 +1,4 @@
+[
+  {"id": "sample-1", "trigger": "at", "attribution_ok": true, "fact_source_ok": true, "should_reply": true, "style": "natural"},
+  {"id": "sample-2", "trigger": "gates", "attribution_ok": true, "fact_source_ok": true, "should_reply": false, "style": "silent"}
+]

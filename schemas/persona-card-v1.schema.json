@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Persona Card v1",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(?![\\s\\S])"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(?=.*\\S)[^\\x00-\\x1f\\x7f]+$",
+      "minLength": 1
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^(?=.*\\S)[^\\x00-\\x1f\\x7f]+$",
+        "minLength": 1
+      },
+      "maxItems": 32
+    },
+    "owner_aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^(?=.*\\S)[^\\x00-\\x1f\\x7f]+$",
+        "minLength": 1
+      },
+      "maxItems": 32
+    },
+    "self_reference": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+    },
+    "owner_title": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "personality": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "scenario": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "system_prompt": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "post_history_instructions": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "greeting": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "alternate_greetings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 32000
+      },
+      "maxItems": 32
+    },
+    "style": {
+      "type": "object",
+      "properties": {
+        "instructions": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "preferred_phrases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+          },
+          "maxItems": 32
+        },
+        "avoid_phrases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+          },
+          "maxItems": 32
+        },
+        "length": {
+          "enum": [
+            "adaptive",
+            "brief",
+            "thorough"
+          ]
+        },
+        "emoji": {
+          "enum": [
+            "inherit",
+            "avoid",
+            "allow"
+          ]
+        },
+        "rewrite": {
+          "enum": [
+            "inherit",
+            "on",
+            "off"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "behavior": {
+      "type": "object",
+      "properties": {
+        "initiative": {
+          "enum": [
+            "quiet",
+            "balanced",
+            "active"
+          ]
+        },
+        "expressiveness": {
+          "enum": [
+            "restrained",
+            "natural",
+            "playful"
+          ]
+        },
+        "detail": {
+          "enum": [
+            "adaptive",
+            "brief",
+            "thorough"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "content": {
+                  "type": "string",
+                  "maxLength": 32000,
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "content"
+              ]
+            },
+            "maxItems": 20
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "messages"
+        ]
+      },
+      "maxItems": 50
+    },
+    "avatar": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "creator": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+          },
+          "maxItems": 32
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 32000
+        }
+      },
+      "additionalProperties": false
+    },
+    "character_book": {
+      "type": "object"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "description"
+      ],
+      "properties": {
+        "description": {
+          "pattern": "\\S"
+        }
+      }
+    },
+    {
+      "required": [
+        "personality"
+      ],
+      "properties": {
+        "personality": {
+          "pattern": "\\S"
+        }
+      }
+    },
+    {
+      "required": [
+        "system_prompt"
+      ],
+      "properties": {
+        "system_prompt": {
+          "pattern": "\\S"
+        }
+      }
+    }
+  ]
+}

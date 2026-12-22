@@ -1,0 +1,12 @@
+[
+  {
+    "id": "P01",
+    "description": "合成样例：甲乙交错，甲恢复话题",
+    "seed": [
+      {"text": "周末安排", "at_me": true},
+      {"text": "电影推荐", "user_id": 2, "nickname": "乙", "at_me": true}
+    ],
+    "current": {"text": "那具体呢"},
+    "expect": {"sent": true, "target": 1, "topic": "周末安排", "semantic_calls": 0}
+  }
+]

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>动态码 · ciallo-bot</title>
+    <meta name="theme-color" content="#101318" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/otp/manifest.webmanifest" />
+    <link rel="icon" href="/otp/icon-192.png" />
+    <link rel="apple-touch-icon" href="/otp/icon-192.png" />
+    <link rel="stylesheet" href="/otp/style.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="head">
+        <div class="brand">
+          <span class="mark">C</span>
+          <div>
+            <strong>ciallo-bot</strong>
+            <small>动态码</small>
+          </div>
+        </div>
+        <button class="ghost" id="settings" title="设置" aria-label="设置">⋯</button>
+      </header>
+
+      <section id="pair" class="card" hidden>
+        <h1>绑定动态码</h1>
+        <p class="muted">
+          粘贴服务器给出的 <code>otpauth://</code> 链接，或直接填密钥（Base32）。
+        </p>
+        <textarea id="secret-input" rows="3" placeholder="otpauth://totp/... 或 ABCD2345EFGH..." spellcheck="false"></textarea>
+        <p class="error" id="pair-error"></p>
+        <button class="primary" id="pair-save">保存并开始</button>
+        <p class="hint">密钥只保存在这台手机的浏览器里，不会上传到服务器。</p>
+      </section>
+
+      <section id="code" class="card" hidden>
+        <p class="label" id="account">ciallo-bot</p>
+        <div class="code" id="digits" aria-live="polite">000 000</div>
+        <div class="bar"><span id="bar-fill"></span></div>
+        <div class="row">
+          <span class="muted" id="remain">30 秒后刷新</span>
+          <button class="ghost small" id="copy">复制</button>
+        </div>
+        <p class="hint" id="clock-hint" hidden>手机时间看起来不准，动态码可能对不上。</p>
+      </section>
+
+      <div id="extra-list" class="extra-list"></div>
+
+      <footer class="foot">
+        <span id="status">未绑定</span>
+        <span class="foot-actions">
+          <button class="link" id="extra-add" hidden>＋ 添加动态码</button>
+          <button class="link" id="reset" hidden>重新绑定</button>
+        </span>
+      </footer>
+    </main>
+    <script src="/otp/app.js"></script>
+  </body>
+</html>

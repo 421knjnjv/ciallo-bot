@@ -1,0 +1,11 @@
+[
+  {
+    "id": "T001",
+    "category": "私聊连续交流",
+    "description": "合成样例：早晨问候",
+    "messages": [{"text": "早啊，醒了没", "user_id": 7, "nickname": "甲"}],
+    "expect": {"sent": true, "model_calls": 1},
+    "kind": "private",
+    "cooldown": false
+  }
+]

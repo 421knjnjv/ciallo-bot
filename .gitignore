@@ -1,0 +1,55 @@
+# 运行数据
+/data/
+/prod/
+/shadow/
+/backups/
+/eval/
+
+# 用户配置及人格卡
+/config.json
+/personas/
+/cards/
+.env
+.env.*
+!.env.example
+
+# 认证与密钥
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.secret
+*.totp
+*.token
+*.credentials
+secrets/
+
+# 数据库及运行记录
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jsonl
+*.log
+
+# 备份与归档
+*.bak
+*.bak-*
+*.orig
+*.rej
+*.tmp
+*.tgz
+*.tar
+*.tar.gz
+*.zip
+
+# 缓存及开发环境
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+.DS_Store

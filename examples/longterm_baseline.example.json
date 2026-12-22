@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "dataset": {
+    "path": "examples/longterm_cases.example.json",
+    "sha256": "db026770cc8078990737c7b28f32e04e57f218971ef1cc570834c0390ebb8b13",
+    "cases": 4,
+    "domains": {
+      "emotion": 1,
+      "persona": 1,
+      "address": 1,
+      "growth": 1
+    }
+  },
+  "summary": {
+    "passed": 4,
+    "total": 4,
+    "all_passed": true,
+    "domains": {
+      "emotion": {
+        "passed": 1,
+        "total": 1
+      },
+      "persona": {
+        "passed": 1,
+        "total": 1
+      },
+      "address": {
+        "passed": 1,
+        "total": 1
+      },
+      "growth": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "metrics": {
+      "emotion": {
+        "steps": 1,
+        "tiers": {
+          "daily_plain": 1
+        },
+        "distress_steps": 0,
+        "prompt_chars_avg": 66.0,
+        "prompt_chars_max": 66
+      },
+      "persona": {
+        "steps": 1,
+        "sent": 1,
+        "silenced": 0,
+        "model_calls": 1,
+        "prompt_chars_avg": 955.0,
+        "prompt_chars_max": 955
+      },
+      "address": {
+        "ops": 2,
+        "displays": 1,
+        "learning_confirmed": 0,
+        "reloads": 0
+      },
+      "growth": {
+        "validate_accepted": 1,
+        "reflects": 0,
+        "rules_written": 0,
+        "persona_injections": 0
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "E01-baseline-neutral",
+      "domain": "emotion",
+      "description": "普通点名问候：daily_plain，三轴停在基线",
+      "pass": true,
+      "failed": [],
+      "expected": [
+        {
+          "d_t": "daily_plain",
+          "operator": "plain",
+          "attributed_to": "self",
+          "g": 0.75,
+          "care": false,
+          "state": {
+            "S": 0.2,
+            "W": 0.45,
+            "J": 0.45
+          },
+          "prompt_contains": "以平常身份回应当前发言",
+          "prompt_chars_max": 120
+        }
+      ],
+      "actual": [
+        {
+          "d_t": "daily_plain",
+          "operator": "plain",
+          "tone": null,
+          "care": false,
+          "light": false,
+          "micro": false,
+          "g": 0.75,
+          "quota_used": false,
+          "decoration": null,
+          "attributed_to": "self",
+          "distress": false,
+          "out_of_order": false,
+          "zero_stimulus": true,
+          "state": {
+            "S": 0.2,
+            "W": 0.45,
+            "J": 0.45
+          },
+          "prompt_chars": 66,
+          "prompt_digest": "7e44496ae072729b"
+        }
+      ]
+    },
+    {
+      "id": "P01-group-at-basic",
+      "domain": "persona",
+      "description": "群内点名回复：包含人格/称呼规则/行为策略，发送一次",
+      "pass": true,
+      "failed": [],
+      "expected": [
+        {
+          "sent": true,
+          "target": 900003,
+          "output": "在的",
+          "model_calls": 1,
+          "outcome": "sent",
+          "prompt_contains": [
+            "【本轮行为策略】",
+            "对配置指定的主人的称呼",
+            "角色：测试角色甲"
+          ],
+          "prompt_excludes": [
+            "【当前关联话题】"
+          ]
+        }
+      ],
+      "actual": [
+        {
+          "sent": true,
+          "target": "900003",
+          "output": "在的",
+          "model_calls": 1,
+          "outcome": "sent",
+          "prompt_chars": 955,
+          "prompt_digest": "b7029374543889c3"
+        }
+      ]
+    },
+    {
+      "id": "A01-owner-always",
+      "domain": "address",
+      "description": "主人在任何群、私聊都恒为「主人」",
+      "pass": true,
+      "failed": [],
+      "expected": [
+        {
+          "value": [
+            100,
+            200
+          ]
+        },
+        {
+          "value": "主人"
+        }
+      ],
+      "actual": [
+        {
+          "op": "scope",
+          "value": [
+            100,
+            200
+          ]
+        },
+        {
+          "op": "display",
+          "value": "主人"
+        }
+      ]
+    },
+    {
+      "id": "G01-validate-accept",
+      "domain": "growth",
+      "description": "只接受有原文证据、无重复且不含越权词的规则",
+      "pass": true,
+      "failed": [],
+      "expected": {
+        "rules": [
+          "直接回答问题"
+        ],
+        "evidences": [
+          "不要每次都复述我的问题"
+        ],
+        "count": 1
+      },
+      "actual": [
+        {
+          "rule": "直接回答问题",
+          "evidence": "不要每次都复述我的问题",
+          "why": "少客套"
+        }
+      ]
+    }
+  ]
+}

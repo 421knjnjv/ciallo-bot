@@ -1,0 +1,15 @@
+---
+schema_version: "1.0"
+id: "<PERSONA_ID>"
+name: "<PERSONA_NAME>"
+aliases: []
+self_reference: ""
+owner_title: ""
+owner_aliases: []
+style:
+  instructions: ""
+behavior: {}
+examples: []
+---
+
+<请填写角色描述>

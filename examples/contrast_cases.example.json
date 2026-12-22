@@ -1,0 +1,10 @@
+[
+  {
+    "id": "B001",
+    "category": "寻址负例",
+    "description": "合成样例：只提到机器人名字不视为点名",
+    "messages": [{"text": "我觉得测试角色甲很可爱", "user_id": 8, "nickname": "甲"}],
+    "expect": {"sent": false, "model_calls": 0},
+    "mode": "mention"
+  }
+]

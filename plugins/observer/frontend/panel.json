@@ -1,0 +1,60 @@
+{
+  "title": "观察者",
+  "description": "识别到提示词注入就直接无视；窗口内累计达到阈值后按处置方式处理。保存后立即生效，不需要重启。",
+  "fields": [
+    {
+      "key": "enabled",
+      "label": "开关",
+      "type": "bool",
+      "on_text": "启用注入过滤",
+      "help": "关闭后不拦截、不计数、不处置，但历史台账仍然保留。"
+    },
+    {
+      "key": "threshold",
+      "label": "触发次数",
+      "type": "number",
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "unit": "次",
+      "help": "统计窗口内，同一用户被判定为注入的次数达到这个值就处置。"
+    },
+    {
+      "key": "window_hours",
+      "label": "统计窗口",
+      "type": "number",
+      "min": 0.5,
+      "max": 720,
+      "step": 0.5,
+      "unit": "小时"
+    },
+    {
+      "key": "punish",
+      "label": "处置方式",
+      "type": "select",
+      "options": [
+        ["none", "只记录，不处置"],
+        ["ban", "禁言"],
+        ["kick", "踢出本群"],
+        ["qqblock", "QQ 拉黑（需协议端支持）"]
+      ]
+    },
+    {
+      "key": "ban_seconds",
+      "label": "禁言时长",
+      "type": "number",
+      "min": 0,
+      "max": 2592000,
+      "step": 60,
+      "unit": "秒",
+      "help": "只对「禁言」生效；0 表示不限制（按协议端默认）。"
+    },
+    {
+      "key": "whitelist_groups",
+      "label": "白名单群",
+      "type": "lines",
+      "placeholder": "一行一个群号",
+      "help": "白名单里的群照常走流程，但不会被无视、计数或处置。"
+    }
+  ]
+}

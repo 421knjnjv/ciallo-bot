@@ -1,0 +1,8 @@
+# 运行依赖（Python 3.10+）
+# 图片处理（vision / media 读取）：
+Pillow>=9.0
+# 节假日表（usage 插件可选；未安装时回退到配置里的 holidays 列表）：
+chinese-calendar>=1.12
+# 人格卡格式与 JSON Schema 校验：
+PyYAML>=6.0
+jsonschema>=4.18

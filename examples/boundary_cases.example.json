@@ -1,0 +1,18 @@
+[
+  {
+    "id": "example-private-greeting",
+    "category": "routing",
+    "messages": [{"text": "在吗"}],
+    "expect": {"sent": true, "model_calls": 1},
+    "kind": "private",
+    "cooldown": false
+  },
+  {
+    "id": "example-ack-only",
+    "category": "boundary",
+    "messages": [{"text": "嗯嗯"}, {"text": "好的"}],
+    "expect": {"sent": false, "model_calls": 0},
+    "kind": "group",
+    "cooldown": false
+  }
+]

@@ -1,0 +1,296 @@
+{
+  "app": {
+    "name": "ciallo-bot",
+    "log_file": "./data/logs/app.log",
+    "log_level": "INFO",
+    "data_dir": "./data"
+  },
+  "plugins": {
+    "enabled": [
+      "onebot",
+      "llm",
+      "safety",
+      "quality",
+      "groupctl",
+      "memory",
+      "diary",
+      "persona",
+      "reviews",
+      "vision",
+      "expressions",
+      "forward",
+      "kb",
+      "chatlog",
+      "commands",
+      "usage",
+      "growth",
+      "dsh",
+      "meme",
+      "morning",
+      "agent",
+      "guard",
+      "observer",
+      "blacklist",
+      "websearch",
+      "webread",
+      "emotion",
+      "console",
+      "jargon",
+      "memewiki",
+      "hotreload",
+      "names",
+      "autoreview"
+    ],
+    "disabled": []
+  },
+  "onebot": {
+    "api": "http://127.0.0.1:3000",
+    "token_env": "",
+    "token_file": "",
+    "self_id": null,
+    "receive": false,
+    "listen_host": "127.0.0.1",
+    "listen_port": 5701,
+    "dedup_seconds": 300,
+    "receive_token_env": "",
+    "receive_token_file": "",
+    "max_body_bytes": 2097152
+  },
+  "llm": {
+    "api": "",
+    "key_env": "",
+    "key_file": "",
+    "model": "deepseek-chat",
+    "temperature": 0.9,
+    "max_tokens": 600,
+    "timeout": 90,
+    "semantic_model": ""
+  },
+  "memory": {
+    "backend": "sqlite",
+    "db": "./data/memory.db",
+    "journal_dir": "./data/journal",
+    "live_max": 60,
+    "write_mode": "auto",
+    "migrate": false,
+    "digest_backlog": 50
+  },
+  "kb": {
+    "file": "./data/kb.db",
+    "sources": [
+      "./data/diary"
+    ]
+  },
+  "quality": {
+    "enforce": false,
+    "state_file": "guard-state.json",
+    "groups": {}
+  },
+  "reviews": {
+    "db": "./data/reply-reviews.db",
+    "fewshot": 3
+  },
+  "persona": {
+    "card": "",
+    "cards_dir": "",
+    "active": "",
+    "owner": null,
+    "editor": "on",
+    "owner_name": "",
+    "groups": [],
+    "groups_file": "",
+    "names": [],
+    "other_names": [],
+    "allow_high_tools": false,
+    "max_steps": 4,
+    "reply_delay": 3.5,
+    "mention_delay": 1.2,
+    "reply_cooldown": 8,
+    "max_delay": 8,
+    "context_chars": 32000,
+    "message_chars": 8000,
+    "batch_limit": 32,
+    "followup_window": 45,
+    "cognition_max_sessions": 256,
+    "cognition_ttl": 600,
+    "semantic_routing": {
+      "enabled": false,
+      "per_group_minute": 3,
+      "global_minute": 20,
+      "timeout": 5
+    },
+    "quote_reply": true
+  },
+  "diary": {
+    "dir": "./data/diary",
+    "logs": "./data/logs",
+    "read_only": false,
+    "groups": []
+  },
+  "expressions": {
+    "file": "./data/expressions.json",
+    "every": 40
+  },
+  "vision": {
+    "model": "",
+    "api": "",
+    "key_file": "",
+    "max_images": 4,
+    "max_side": 1280,
+    "max_tokens": 900,
+    "timeout": 20,
+    "concurrency": 2
+  },
+  "forward": {
+    "max_nodes": 30,
+    "max_depth": 3,
+    "max_calls": 6,
+    "max_chars": 6000
+  },
+  "safety": {
+    "enabled": true,
+    "file": "./data/sensitive.json"
+  },
+  "webui": {
+    "enabled": false
+  },
+  "hotreload": {
+    "interval": 3,
+    "settle": 4,
+    "flag": "state/reload.flag"
+  },
+  "chatlog": {
+    "dir": "./data/logs"
+  },
+  "commands": {
+    "owner": null,
+    "reminder_file": "./data/reminders.json",
+    "group_file": "./data/group-chat.json"
+  },
+  "usage": {
+    "file": "./data/usage.jsonl",
+    "search_price": 0.005,
+    "holidays": []
+  },
+  "growth": {
+    "feedback": "./data/feedback.jsonl",
+    "patch": "./data/persona-patch.md",
+    "versions": "./data/persona-versions",
+    "diary_dir": "./data/diary"
+  },
+  "dsh": {
+    "enabled": false,
+    "bin": "",
+    "user": "",
+    "workspace": "",
+    "timeout": 240,
+    "token_file": "",
+    "pending_file": ""
+  },
+  "meme": {
+    "dir": "./data/memes",
+    "group_sticker_chance": 0.8,
+    "group_after_reply_chance": 0.25,
+    "group_emotion_chance": 0.4,
+    "group_cooldown": 120,
+    "group_after_reply_cooldown": 180
+  },
+  "morning": {
+    "enabled": false,
+    "time": "09:00",
+    "owner": null,
+    "end": "12:00"
+  },
+  "agent": {
+    "max_steps": 5
+  },
+  "guard": {
+    "enabled": true,
+    "log": "./data/inject-log.jsonl"
+  },
+  "observer": {
+    "enabled": true,
+    "block_forward_injection": false,
+    "log": "./data/inject-log.jsonl",
+    "threshold": 3,
+    "window_hours": 24,
+    "punish": "none",
+    "whitelist_groups": []
+  },
+  "blacklist": {
+    "file": "./data/blacklist.json",
+    "qq_block": false
+  },
+  "websearch": {
+    "enabled": false,
+    "count": 5,
+    "timeout": 25,
+    "brief_chars": 60,
+    "wide_chars": 180,
+    "hourly_cap": 12,
+    "daily_cap": 60,
+    "groups": []
+  },
+  "emotion": {
+    "enabled": false,
+    "file": "emotion-core.json",
+    "p": 0.0
+  },
+  "mood": {
+    "file": "mood.json",
+    "enabled": false,
+    "group_damping": true
+  },
+  "console": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 5711,
+    "password_env": "",
+    "password_file": "",
+    "keep_alive": true,
+    "auth": "password"
+  },
+  "jargon": {
+    "enabled": true,
+    "file": "./data/jargon.json",
+    "learn_every": 40,
+    "limit": 8,
+    "max_items": 1000
+  },
+  "memewiki": {
+    "enabled": false,
+    "auto": false,
+    "chars": 600,
+    "db": "./data/memes.db"
+  },
+  "names": {
+    "file": "state/names.json",
+    "scoped_groups": []
+  },
+  "autoreview": {
+    "enabled": false,
+    "hours": [
+      0,
+      2,
+      12,
+      14,
+      16,
+      18,
+      20,
+      22
+    ],
+    "groups": [],
+    "state_file": "autoreview.json",
+    "confidence": 0.65,
+    "max_msgs": 400
+  },
+  "webread": {
+    "enabled": true,
+    "timeout": 15,
+    "max_chars": 6000,
+    "auto_chars": 900,
+    "hourly_cap": 20,
+    "daily_cap": 60,
+    "allow_private": false
+  }
+}

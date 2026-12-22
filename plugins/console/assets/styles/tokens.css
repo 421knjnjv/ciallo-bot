@@ -1,0 +1,147 @@
+/* 设计令牌：双主题 token 结构。 */
+:root {
+  color-scheme: dark;
+  --bg: #101318;
+  --sidebar: #13161c;
+  --surface: #171b22;
+  --surface-hover: #1e232c;
+  --surface-soft: #14171d;
+  --input: #0c0f13;
+  --border: #262c36;
+  --border-subtle: #1f242c;
+  --text: #e9edf3;
+  --muted: #8d97a6;
+  --faint: #5f6875;
+  --accent: #74b9ff;
+  --accent-hover: #8ec7ff;
+  --accent-soft: rgba(116, 185, 255, 0.1);
+  --accent-border: rgba(116, 185, 255, 0.26);
+  --green: #6fcf97;
+  --green-soft: rgba(111, 207, 151, 0.1);
+  --amber: #e5c07b;
+  --amber-soft: rgba(229, 192, 123, 0.1);
+  --red: #ef7f8a;
+  --red-soft: rgba(239, 127, 138, 0.1);
+  --violet: #b39ddb;
+  --violet-soft: rgba(179, 157, 219, 0.1);
+  --shadow: 0 24px 100px rgba(0, 0, 0, 0.45);
+  --radius: 12px;
+  --sans: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 14px/1.6 var(--sans);
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f7fa;
+  --sidebar: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #f2f5f9;
+  --surface-soft: #eef2f7;
+  --input: #fbfcfe;
+  --border: #dde3ea;
+  --border-subtle: #e8edf3;
+  --text: #222933;
+  --muted: #6f7a89;
+  --faint: #98a1ad;
+  --accent: #2f7fd1;
+  --accent-hover: #2569ad;
+  --accent-soft: rgba(47, 127, 209, 0.08);
+  --accent-border: rgba(47, 127, 209, 0.22);
+  --green: #2b8a5f;
+  --green-soft: rgba(43, 138, 95, 0.08);
+  --amber: #9a6d24;
+  --amber-soft: rgba(154, 109, 36, 0.08);
+  --red: #c24652;
+  --red-soft: rgba(194, 70, 82, 0.08);
+  --violet: #7a63b0;
+  --violet-soft: rgba(122, 99, 176, 0.08);
+  --shadow: 0 24px 100px rgba(25, 35, 55, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+svg.icon {
+  width: 19px;
+  height: 19px;
+  display: block;
+  flex-shrink: 0;
+}
+button svg.icon {
+  width: 17px;
+  height: 17px;
+}
+.mono {
+  font-family: var(--mono);
+}
+.muted {
+  color: var(--muted);
+}
+.faint {
+  color: var(--faint);
+}
+.hidden {
+  display: none !important;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+strong {
+  font-weight: 600;
+}
+small {
+  font-size: 12px;
+}
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+}
+button,
+a {
+  touch-action: manipulation;
+}

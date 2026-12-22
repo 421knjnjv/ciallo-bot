@@ -1,0 +1,1409 @@
+{
+  "config_sections": {
+    "agent": [
+      "max_steps"
+    ],
+    "autoreview": [
+      "confidence",
+      "enabled",
+      "groups",
+      "hours",
+      "max_msgs",
+      "state_file"
+    ],
+    "blacklist": [
+      "file",
+      "qq_block"
+    ],
+    "chatlog": [
+      "dir"
+    ],
+    "commands": [
+      "group_file",
+      "owner",
+      "reminder_file"
+    ],
+    "console": [
+      "auth",
+      "enabled",
+      "host",
+      "keep_alive",
+      "password_env",
+      "password_file",
+      "port"
+    ],
+    "demo": [],
+    "diary": [
+      "dir",
+      "groups",
+      "logs",
+      "read_only"
+    ],
+    "dsh": [
+      "bin",
+      "enabled",
+      "pending_file",
+      "timeout",
+      "token_file",
+      "user",
+      "workspace"
+    ],
+    "emotion": [
+      "enabled",
+      "file",
+      "p"
+    ],
+    "expressions": [
+      "every",
+      "file"
+    ],
+    "forward": [
+      "max_calls",
+      "max_chars",
+      "max_depth",
+      "max_nodes"
+    ],
+    "groupctl": [],
+    "growth": [
+      "diary_dir",
+      "feedback",
+      "patch",
+      "versions"
+    ],
+    "guard": [
+      "enabled",
+      "log"
+    ],
+    "hotreload": [
+      "flag",
+      "interval",
+      "settle"
+    ],
+    "jargon": [
+      "enabled",
+      "file",
+      "learn_every",
+      "limit",
+      "max_items"
+    ],
+    "kb": [
+      "file",
+      "sources"
+    ],
+    "llm": [
+      "api",
+      "key_env",
+      "key_file",
+      "max_tokens",
+      "model",
+      "semantic_model",
+      "temperature",
+      "timeout"
+    ],
+    "meme": [
+      "dir",
+      "group_after_reply_chance",
+      "group_after_reply_cooldown",
+      "group_cooldown",
+      "group_emotion_chance",
+      "group_sticker_chance"
+    ],
+    "memewiki": [
+      "auto",
+      "chars",
+      "db",
+      "enabled"
+    ],
+    "memory": [
+      "backend",
+      "db",
+      "digest_backlog",
+      "journal_dir",
+      "live_max",
+      "migrate",
+      "write_mode"
+    ],
+    "mood": [
+      "enabled",
+      "file",
+      "group_damping"
+    ],
+    "morning": [
+      "enabled",
+      "end",
+      "owner",
+      "time"
+    ],
+    "names": [
+      "file",
+      "scoped_groups"
+    ],
+    "observer": [
+      "block_forward_injection",
+      "enabled",
+      "log",
+      "punish",
+      "threshold",
+      "whitelist_groups",
+      "window_hours"
+    ],
+    "onebot": [
+      "api",
+      "dedup_seconds",
+      "listen_host",
+      "listen_port",
+      "max_body_bytes",
+      "receive",
+      "receive_token_env",
+      "receive_token_file",
+      "self_id",
+      "token_env",
+      "token_file"
+    ],
+    "persona": [
+      "active",
+      "allow_high_tools",
+      "batch_limit",
+      "card",
+      "cards_dir",
+      "cognition_max_sessions",
+      "cognition_ttl",
+      "context_chars",
+      "editor",
+      "followup_window",
+      "groups",
+      "groups_file",
+      "max_delay",
+      "max_steps",
+      "mention_delay",
+      "message_chars",
+      "names",
+      "other_names",
+      "owner",
+      "owner_name",
+      "quote_reply",
+      "reply_cooldown",
+      "reply_delay",
+      "semantic_routing"
+    ],
+    "proactive": [],
+    "quality": [
+      "enforce",
+      "groups",
+      "state_file"
+    ],
+    "reviews": [
+      "db",
+      "fewshot"
+    ],
+    "safety": [
+      "enabled",
+      "file"
+    ],
+    "shadow": [],
+    "summary": [],
+    "usage": [
+      "file",
+      "holidays",
+      "search_price"
+    ],
+    "vision": [
+      "api",
+      "concurrency",
+      "key_file",
+      "max_images",
+      "max_side",
+      "max_tokens",
+      "model",
+      "timeout"
+    ],
+    "webread": [
+      "allow_private",
+      "auto_chars",
+      "daily_cap",
+      "enabled",
+      "hourly_cap",
+      "max_chars",
+      "timeout"
+    ],
+    "websearch": [
+      "brief_chars",
+      "count",
+      "daily_cap",
+      "enabled",
+      "groups",
+      "hourly_cap",
+      "timeout",
+      "wide_chars"
+    ]
+  },
+  "format_version": 1,
+  "graph": {
+    "agent": {
+      "needs": [
+        "llm:tools",
+        "sender"
+      ]
+    },
+    "autoreview": {
+      "needs": [
+        "llm",
+        "reviews",
+        "sender"
+      ]
+    },
+    "blacklist": {},
+    "chatlog": {},
+    "commands": {
+      "needs": [
+        "sender"
+      ]
+    },
+    "console": {},
+    "demo": {},
+    "diary": {
+      "needs": [
+        "llm"
+      ]
+    },
+    "dsh": {
+      "needs": [
+        "sender"
+      ]
+    },
+    "emotion": {},
+    "expressions": {
+      "needs": [
+        "llm"
+      ]
+    },
+    "forward": {
+      "needs": [
+        "onebot"
+      ]
+    },
+    "groupctl": {},
+    "growth": {
+      "needs": [
+        "llm"
+      ]
+    },
+    "guard": {},
+    "hotreload": {},
+    "jargon": {
+      "needs": [
+        "llm:raw"
+      ]
+    },
+    "kb": {},
+    "llm": {},
+    "meme": {
+      "needs": [
+        "onebot"
+      ]
+    },
+    "memewiki": {},
+    "memory": {},
+    "mood": {},
+    "morning": {
+      "needs": [
+        "sender"
+      ]
+    },
+    "names": {},
+    "observer": {},
+    "onebot": {},
+    "persona": {
+      "needs": [
+        "llm",
+        "memory",
+        "sender",
+        "quality"
+      ],
+      "requires": [
+        "memory",
+        "quality"
+      ]
+    },
+    "proactive": {
+      "needs": [
+        "sender",
+        "llm"
+      ],
+      "requires": [
+        "persona"
+      ]
+    },
+    "quality": {},
+    "reviews": {},
+    "safety": {},
+    "shadow": {},
+    "summary": {
+      "needs": [
+        "memory"
+      ]
+    },
+    "usage": {},
+    "vision": {
+      "needs": [
+        "llm:raw"
+      ]
+    },
+    "webread": {},
+    "websearch": {}
+  },
+  "order": [
+    "agent",
+    "autoreview",
+    "blacklist",
+    "chatlog",
+    "commands",
+    "console",
+    "demo",
+    "diary",
+    "dsh",
+    "emotion",
+    "expressions",
+    "forward",
+    "groupctl",
+    "growth",
+    "guard",
+    "hotreload",
+    "jargon",
+    "kb",
+    "llm",
+    "meme",
+    "memewiki",
+    "memory",
+    "mood",
+    "morning",
+    "names",
+    "observer",
+    "onebot",
+    "persona",
+    "proactive",
+    "quality",
+    "reviews",
+    "safety",
+    "shadow",
+    "summary",
+    "usage",
+    "vision",
+    "webread",
+    "websearch"
+  ],
+  "plugin_root": "plugins",
+  "plugins": {
+    "agent": {
+      "class": "AgentPlugin",
+      "config_keys": [
+        "agent.max_steps"
+      ],
+      "description": "轻量执行体",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/agent/__init__.py",
+      "name": "agent",
+      "needs": [
+        "llm:tools",
+        "sender"
+      ],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "autoreview": {
+      "class": "AutoReviewPlugin",
+      "config_keys": [
+        "autoreview",
+        "autoreview.judge_concurrency",
+        "chatlog.dir",
+        "llm.model",
+        "persona.owner"
+      ],
+      "description": "定时小结 + 自动初判 + 大问题提醒",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/autoreview/__init__.py",
+      "name": "autoreview",
+      "needs": [
+        "llm",
+        "reviews",
+        "sender"
+      ],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "blacklist": {
+      "class": "BlacklistPlugin",
+      "config_keys": [
+        "blacklist",
+        "persona.owner"
+      ],
+      "description": "黑名单：多次注入的人直接不处理",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/blacklist/__init__.py",
+      "name": "blacklist",
+      "needs": [],
+      "provides": [
+        "blacklist"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "chatlog": {
+      "class": "ChatLog",
+      "config_keys": [
+        "app.name",
+        "chatlog",
+        "onebot.self_id"
+      ],
+      "description": "聊天全量日志（兼容格式）",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/chatlog/__init__.py",
+      "name": "chatlog",
+      "needs": [],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "commands": {
+      "class": "CommandsPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "commands",
+        "persona.groups_file",
+        "persona.owner"
+      ],
+      "description": "文本命令集",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/commands/__init__.py",
+      "name": "commands",
+      "needs": [
+        "sender"
+      ],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "console": {
+      "class": "ConsolePlugin",
+      "config_keys": [
+        "app.data_dir",
+        "app.log_file",
+        "app.name",
+        "asker.owner",
+        "chatlog.dir",
+        "console",
+        "diary.dir",
+        "diary.logs",
+        "dsh.enabled",
+        "persona.owner",
+        "safety.file",
+        "webui"
+      ],
+      "description": "控制台 v2：工作台布局 + JSON API",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/console/__init__.py",
+      "name": "console",
+      "needs": [],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.4"
+    },
+    "demo": {
+      "class": "Demo",
+      "config_keys": [],
+      "description": "框架自检用的示例插件",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/demo/__init__.py",
+      "name": "demo",
+      "needs": [],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "diary": {
+      "class": "DiaryPlugin",
+      "config_keys": [
+        "chatlog.dir",
+        "diary.dir",
+        "diary.groups",
+        "diary.logs",
+        "diary.read_only",
+        "diary.state",
+        "persona.owner"
+      ],
+      "description": "第一人称日记",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/diary/__init__.py",
+      "name": "diary",
+      "needs": [
+        "llm"
+      ],
+      "provides": [
+        "diary"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "dsh": {
+      "class": "DSHPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "dsh",
+        "llm.key_file"
+      ],
+      "description": "服务器任务执行（DSH headless）",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/dsh/__init__.py",
+      "name": "dsh",
+      "needs": [
+        "sender"
+      ],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.3"
+    },
+    "emotion": {
+      "class": "EmotionPlugin",
+      "config_keys": [
+        "emotion",
+        "onebot.self_id"
+      ],
+      "description": "Emotion Core v1.0 宿主适配器",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/emotion/__init__.py",
+      "name": "emotion",
+      "needs": [],
+      "provides": [
+        "emotion"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "1.0"
+    },
+    "expressions": {
+      "class": "ExpressionsPlugin",
+      "config_keys": [
+        "expressions"
+      ],
+      "description": "学习群里的说话方式",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/expressions/__init__.py",
+      "name": "expressions",
+      "needs": [
+        "llm"
+      ],
+      "provides": [
+        "expressions"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "forward": {
+      "class": "ForwardPlugin",
+      "config_keys": [
+        "forward.max_calls",
+        "forward.max_chars",
+        "forward.max_depth",
+        "forward.max_node_chars",
+        "forward.max_nodes",
+        "forward.total_chars"
+      ],
+      "description": "合并转发解析",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/forward/__init__.py",
+      "name": "forward",
+      "needs": [
+        "onebot"
+      ],
+      "provides": [
+        "forward"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.3"
+    },
+    "groupctl": {
+      "class": "GroupControlPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "groupctl.file"
+      ],
+      "description": "群聊开关与接话频率",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/groupctl/__init__.py",
+      "name": "groupctl",
+      "needs": [],
+      "provides": [
+        "groupctl"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "growth": {
+      "class": "GrowthPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "commands.owner",
+        "diary.dir",
+        "growth",
+        "persona.owner"
+      ],
+      "description": "纠错复盘与人设补丁",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/growth/__init__.py",
+      "name": "growth",
+      "needs": [
+        "llm"
+      ],
+      "provides": [
+        "growth"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "guard": {
+      "class": "GuardPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "guard"
+      ],
+      "description": "提示词注入防护",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/guard/__init__.py",
+      "name": "guard",
+      "needs": [],
+      "provides": [
+        "guard"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "hotreload": {
+      "class": "HotReloadPlugin",
+      "config_keys": [
+        "hotreload.flag",
+        "hotreload.interval",
+        "hotreload.settle",
+        "plugins.disabled",
+        "plugins.enabled"
+      ],
+      "description": "新增插件热加载",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/hotreload/__init__.py",
+      "name": "hotreload",
+      "needs": [],
+      "provides": [
+        "hotreload"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "jargon": {
+      "class": "JargonPlugin",
+      "config_keys": [
+        "jargon",
+        "llm.model"
+      ],
+      "description": "黑话词库：从群聊里学、按群注入",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/jargon/__init__.py",
+      "name": "jargon",
+      "needs": [
+        "llm:raw"
+      ],
+      "provides": [
+        "jargon"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "kb": {
+      "class": "KBPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "kb"
+      ],
+      "description": "知识库检索",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/kb/__init__.py",
+      "name": "kb",
+      "needs": [],
+      "provides": [
+        "kb"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "llm": {
+      "class": "LLMPlugin",
+      "config_keys": [
+        "llm",
+        "llm.allow_unauthenticated",
+        "vision",
+        "vision.allow_unauthenticated"
+      ],
+      "description": "DeepSeek / OpenAI 兼容接口",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/llm/__init__.py",
+      "name": "llm",
+      "needs": [],
+      "provides": [
+        "llm",
+        "llm:raw",
+        "llm:semantic",
+        "llm:tools",
+        "llm:vision"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "meme": {
+      "class": "MemePlugin",
+      "config_keys": [
+        "commands.owner",
+        "llm.model",
+        "meme",
+        "persona.owner"
+      ],
+      "description": "表情库",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/meme/__init__.py",
+      "name": "meme",
+      "needs": [
+        "onebot"
+      ],
+      "provides": [
+        "meme"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.3"
+    },
+    "memewiki": {
+      "class": "MemeWikiPlugin",
+      "config_keys": [
+        "memewiki",
+        "persona.names"
+      ],
+      "description": "梗百科：问梗时查词库再答",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/memewiki/__init__.py",
+      "name": "memewiki",
+      "needs": [],
+      "provides": [
+        "memewiki"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "memory": {
+      "class": "MemoryPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "memory",
+        "memory.digest_backlog",
+        "memory.digest_min_batch",
+        "memory.quiet_sec"
+      ],
+      "description": "分层记忆：窗口 + 衰减 + 摘要 + 检索",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/memory/__init__.py",
+      "name": "memory",
+      "needs": [],
+      "provides": [
+        "memory"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.2"
+    },
+    "mood": {
+      "class": "MoodPlugin",
+      "config_keys": [
+        "mood"
+      ],
+      "description": "全局心情状态机",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/mood/__init__.py",
+      "name": "mood",
+      "needs": [],
+      "provides": [
+        "mood"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "morning": {
+      "class": "MorningPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "morning",
+        "persona.owner"
+      ],
+      "description": "每日早报",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/morning/__init__.py",
+      "name": "morning",
+      "needs": [
+        "sender"
+      ],
+      "provides": [
+        "morning"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "names": {
+      "class": "NamesPlugin",
+      "config_keys": [
+        "names",
+        "persona.owner"
+      ],
+      "description": "称呼表（QQ→叫法，可按群覆盖）",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/names/__init__.py",
+      "name": "names",
+      "needs": [],
+      "provides": [
+        "names"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.2"
+    },
+    "observer": {
+      "class": "ObserverPlugin",
+      "config_keys": [
+        "observer",
+        "onebot.self_id",
+        "persona.owner"
+      ],
+      "description": "注入消息观察者：识别到就直接无视",
+      "error": null,
+      "frontend": [
+        "panel.json"
+      ],
+      "has_on_settings": true,
+      "module": "plugins/observer/__init__.py",
+      "name": "observer",
+      "needs": [],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "immediate",
+      "settings_schema": {
+        "ban_seconds": {
+          "min": 0,
+          "type": "int"
+        },
+        "block_forward_injection": {
+          "type": "bool"
+        },
+        "enabled": {
+          "type": "bool"
+        },
+        "punish": {
+          "choices": [
+            "none",
+            "ban",
+            "kick",
+            "qqblock"
+          ],
+          "type": "choice"
+        },
+        "threshold": {
+          "min": 1,
+          "type": "int"
+        },
+        "whitelist_groups": {
+          "item": "str",
+          "type": "list"
+        },
+        "window_hours": {
+          "min": 0.5,
+          "type": "number"
+        }
+      },
+      "version": "0.1"
+    },
+    "onebot": {
+      "class": "OneBotPlugin",
+      "config_keys": [
+        "onebot"
+      ],
+      "description": "OneBot v11 收发明通道",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/onebot/__init__.py",
+      "name": "onebot",
+      "needs": [],
+      "provides": [
+        "onebot",
+        "sender"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "persona": {
+      "class": "PersonaPlugin",
+      "config_keys": [
+        "llm.generation_reserve_tokens",
+        "llm.max_context_tokens",
+        "llm.max_tokens",
+        "onebot.self_id",
+        "persona",
+        "persona.max_steps",
+        "reviews.cross_group",
+        "reviews.cross_group_mode",
+        "reviews.fewshot"
+      ],
+      "description": "人格与回复生成",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/persona/__init__.py",
+      "name": "persona",
+      "needs": [
+        "llm",
+        "memory",
+        "sender",
+        "quality"
+      ],
+      "provides": [
+        "persona"
+      ],
+      "requires": [
+        "memory",
+        "quality"
+      ],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "proactive": {
+      "class": "ProactivePlugin",
+      "config_keys": [
+        "proactive"
+      ],
+      "description": "冷场时主动说话",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/proactive/__init__.py",
+      "name": "proactive",
+      "needs": [
+        "sender",
+        "llm"
+      ],
+      "provides": [],
+      "requires": [
+        "persona"
+      ],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "quality": {
+      "class": "QualityPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "quality"
+      ],
+      "description": "接话闸门 + 发送前守卫",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/quality/__init__.py",
+      "name": "quality",
+      "needs": [],
+      "provides": [
+        "quality"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "reviews": {
+      "class": "ReplyReviews",
+      "config_keys": [
+        "app.data_dir",
+        "reviews"
+      ],
+      "description": "回复记录与修正",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/reviews/__init__.py",
+      "name": "reviews",
+      "needs": [],
+      "provides": [
+        "reviews"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "safety": {
+      "class": "SafetyPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "safety"
+      ],
+      "description": "敏感词过滤（带语境豁免）",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/safety/__init__.py",
+      "name": "safety",
+      "needs": [],
+      "provides": [
+        "safety"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "shadow": {
+      "class": "ShadowPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "shadow"
+      ],
+      "description": "只听不说的影子运行",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/shadow/__init__.py",
+      "name": "shadow",
+      "needs": [],
+      "provides": [
+        "sender",
+        "shadow"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "summary": {
+      "class": "SummaryPlugin",
+      "config_keys": [
+        "summary.every"
+      ],
+      "description": "",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/summary/__init__.py",
+      "name": "summary",
+      "needs": [
+        "memory"
+      ],
+      "provides": [],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": ""
+    },
+    "usage": {
+      "class": "UsagePlugin",
+      "config_keys": [
+        "app.data_dir",
+        "usage"
+      ],
+      "description": "token 用量与花费",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": true,
+      "module": "plugins/usage/__init__.py",
+      "name": "usage",
+      "needs": [],
+      "provides": [
+        "usage"
+      ],
+      "requires": [],
+      "settings_apply": "immediate",
+      "settings_schema": {
+        "retention_days": {
+          "max": 3650,
+          "min": 0,
+          "type": "int"
+        },
+        "search_price": {
+          "min": 0,
+          "type": "number"
+        }
+      },
+      "version": "0.1"
+    },
+    "vision": {
+      "class": "VisionPlugin",
+      "config_keys": [
+        "llm.model",
+        "vision"
+      ],
+      "description": "图片理解",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/vision/__init__.py",
+      "name": "vision",
+      "needs": [
+        "llm:raw"
+      ],
+      "provides": [
+        "vision"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.2"
+    },
+    "webread": {
+      "class": "WebReadPlugin",
+      "config_keys": [
+        "webread"
+      ],
+      "description": "网页阅读",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/webread/__init__.py",
+      "name": "webread",
+      "needs": [],
+      "provides": [
+        "webread"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "websearch": {
+      "class": "WebSearchPlugin",
+      "config_keys": [
+        "llm.key_file",
+        "websearch"
+      ],
+      "description": "联网搜索",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/websearch/__init__.py",
+      "name": "websearch",
+      "needs": [],
+      "provides": [
+        "websearch"
+      ],
+      "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.2"
+    }
+  },
+  "problems": {},
+  "services": {
+    "blacklist": [
+      "blacklist"
+    ],
+    "diary": [
+      "diary"
+    ],
+    "emotion": [
+      "emotion"
+    ],
+    "expressions": [
+      "expressions"
+    ],
+    "forward": [
+      "forward"
+    ],
+    "groupctl": [
+      "groupctl"
+    ],
+    "growth": [
+      "growth"
+    ],
+    "guard": [
+      "guard"
+    ],
+    "hotreload": [
+      "hotreload"
+    ],
+    "jargon": [
+      "jargon"
+    ],
+    "kb": [
+      "kb"
+    ],
+    "llm": [
+      "llm"
+    ],
+    "llm:raw": [
+      "llm"
+    ],
+    "llm:semantic": [
+      "llm"
+    ],
+    "llm:tools": [
+      "llm"
+    ],
+    "llm:vision": [
+      "llm"
+    ],
+    "meme": [
+      "meme"
+    ],
+    "memewiki": [
+      "memewiki"
+    ],
+    "memory": [
+      "memory"
+    ],
+    "mood": [
+      "mood"
+    ],
+    "morning": [
+      "morning"
+    ],
+    "names": [
+      "names"
+    ],
+    "onebot": [
+      "onebot"
+    ],
+    "persona": [
+      "persona"
+    ],
+    "quality": [
+      "quality"
+    ],
+    "reviews": [
+      "reviews"
+    ],
+    "safety": [
+      "safety"
+    ],
+    "sender": [
+      "onebot",
+      "shadow"
+    ],
+    "shadow": [
+      "shadow"
+    ],
+    "usage": [
+      "usage"
+    ],
+    "vision": [
+      "vision"
+    ],
+    "webread": [
+      "webread"
+    ],
+    "websearch": [
+      "websearch"
+    ]
+  }
+}
