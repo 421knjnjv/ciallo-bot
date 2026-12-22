@@ -1,5 +1,7 @@
 # 安装与首次运行
 
+服务器部署、systemd 和维护流程见[部署说明](deployment.md)。
+
 需要 Python 3.10+。接入真实消息需要使用者自行配置 OneBot v11 实现及模型服务。
 
 ```bash

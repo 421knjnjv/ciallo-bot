@@ -15,6 +15,13 @@
 - [插件清单](docs/plugins.md)
 - [安全与数据管理](docs/security.md)
 
+## 使用与部署
+
+- [使用说明与案例](docs/usage.md)
+- [服务器部署与维护](docs/deployment.md)
+
+推荐在 Debian 或 Ubuntu 上部署。请自行使用 dsh（DeepSeek Harness）或其他具备代码和终端能力的 agent harness 部署、维护和调试。
+
 ## 本地验收
 
 ```bash
