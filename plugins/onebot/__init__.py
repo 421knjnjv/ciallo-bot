@@ -426,6 +426,8 @@ class OneBotPlugin(Plugin):
         else:
             body = message
             target = text
+        if delivery.is_silence_marker(body):
+            return delivery.make('rejected', reason='silent')
         if isinstance(message, dict):
             check_payload = message
         elif kind == 'group':

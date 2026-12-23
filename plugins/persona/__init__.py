@@ -9,6 +9,7 @@ import time
 
 from core.persona_card import snapshot_method
 from core.agent import Agent
+from core.delivery import is_silence_marker
 from core.plugin import Plugin
 from core.tasks import TaskBusy
 from core.turn import conversation, actor as turn_actor, external as turn_external
@@ -1078,7 +1079,7 @@ class PersonaPlugin(BatchingMixin, Plugin):
             return None
         if getattr(self, '_closed', False):
             return None
-        if text and text.strip() == '<SILENT>':
+        if is_silence_marker(text):
             policy = payload.get('_turn_policy') or TurnPolicy.build(Profile(), payload, why)
             if policy.retry_silence:
                 # Do not replay an agent run: tools may already have side effects.
@@ -1097,7 +1098,7 @@ class PersonaPlugin(BatchingMixin, Plugin):
                         self.logger.warning('沉默重试超出上下文预算（%s）', error.reason)
                     except Exception as error:
                         self.logger.warning('沉默重试失败: %s', type(error).__name__)
-                if isinstance(retry, str) and retry.strip() and retry.strip() != '<SILENT>':
+                if isinstance(retry, str) and retry.strip() and not is_silence_marker(retry):
                     text = retry
                 else:
                     text = ('听起来你现在很不好受。如果愿意，可以说说发生了什么。' if current_distress(reply_anchor(payload))

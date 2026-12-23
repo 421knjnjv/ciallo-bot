@@ -33,6 +33,9 @@ def send_and_commit(host, payload, text, kind, key, quality_key, why=''):
     if getattr(host, '_closed', False):
         return None
     state = result.get('delivery')
+    if state == 'rejected' and result.get('reason') == 'silent':
+        payload['_reply_outcome'] = 'silent'
+        return None
     if state == 'simulated':
         # 影子模式：只记录“本来会回什么”，不写已送达记忆/审核/冷却。
         payload["_reply_outcome"] = "simulated"

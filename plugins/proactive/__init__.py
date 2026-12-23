@@ -131,7 +131,7 @@ class ProactivePlugin(Plugin):
         except Exception as error:
             self.logger.warning('冒泡生成失败: %s', error)
             return
-        if not text or text.strip() == "<SILENT>":
+        if not text or delivery.is_silence_marker(text):
             return False
         guard = self.ctx.get('guard')
         if guard is not None:
@@ -161,6 +161,8 @@ class ProactivePlugin(Plugin):
                         return False
         result = delivery.send(self.ctx, payload, text)
         state = result.get('delivery')
+        if state == 'rejected' and result.get('reason') == 'silent':
+            return False
         if state == 'simulated':
             self.logger.info('影子模式：冒泡未真实发送')
             return False
