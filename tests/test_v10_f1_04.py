@@ -167,7 +167,7 @@ store.remember('group', 7, 'user', '后续')
         service = self._service(live_max=1)
         store = service.store
         for i in range(11):
-            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i)
+            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i, permit=__import__('plugins.memory.eligibility', fromlist=['SourcePermit']).SourcePermit('f04:%d:%d' % (i, id(service)), 'group', '7', '1', 'chat', 1, 0, 7))
 
         def broken_llm(*a, **k):
             raise RuntimeError('model down')
@@ -212,7 +212,7 @@ store.remember('group', 7, 'user', '后续')
         digest_mod.MIN_BATCH = 1
         try:
             for i in range(11):
-                service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i)
+                service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i, permit=__import__('plugins.memory.eligibility', fromlist=['SourcePermit']).SourcePermit('f04:%d:%d' % (i, id(service)), 'group', '7', '1', 'chat', 1, 0, 7))
             store.conn.execute(
                 "UPDATE entries SET digest_state='pending', next_digest_at=NULL"
                 " WHERE layer='DL1' AND digest_state='done'")
@@ -669,7 +669,7 @@ store.remember('group', 7, 'user', '后续')
         service = self._service(live_max=1)
         store = service.store
         for i in range(11):
-            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i)
+            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i, permit=__import__('plugins.memory.eligibility', fromlist=['SourcePermit']).SourcePermit('f04:%d:%d' % (i, id(service)), 'group', '7', '1', 'chat', 1, 0, 7))
         store.conn.execute(
             "CREATE TRIGGER fail_summary BEFORE INSERT ON entries WHEN NEW.layer = 'DL3'"
             " BEGIN SELECT RAISE(ABORT, 'injected summary failure'); END")
@@ -694,7 +694,7 @@ store.remember('group', 7, 'user', '后续')
         service = self._service(live_max=1)
         store = service.store
         for i in range(11):
-            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i)
+            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i, permit=__import__('plugins.memory.eligibility', fromlist=['SourcePermit']).SourcePermit('f04:%d:%d' % (i, id(service)), 'group', '7', '1', 'chat', 1, 0, 7))
         store.conn.execute(
             "CREATE TRIGGER fail_second BEFORE INSERT ON entries"
             " WHEN NEW.layer = 'DL3' AND NEW.text LIKE '%坏%'"
@@ -744,10 +744,15 @@ store.remember('group', 7, 'user', '后续')
         store = service.store
         # 预热旧缓存
         store.insert('group', 7, '旧长期', layer='DL3', kind='summary')
+        service.migrator.backfill_entries_origin(grant_safe_recall=True)
         self.assertIn('旧长期', service.prompt_block('group', 7))
         with self.assertRaises(RuntimeError):
             with store.atomic():
-                store.insert('group', 7, '临时回滚摘要', layer='DL3', kind='summary')
+                tid = store.insert('group', 7, '临时回滚摘要', layer='DL3', kind='summary')
+                store.conn.execute(
+                    "INSERT INTO origin (k, s, e, event, actor, src, policy, flags, mask) "
+                    "VALUES ('group', '7', ?, 'tx:tmp', '', 'digest', 1, 0, 3)", (tid,)
+                )
                 # 事务内能读到自己的修改，但不回填全局缓存
                 self.assertIn('临时回滚摘要', service.prompt_block('group', 7))
                 with inject_mod._LOCK:
@@ -761,6 +766,7 @@ store.remember('group', 7, 'user', '后续')
         service = self._service()
         store = service.store
         entry_id = store.insert('group', 7, '旧值', layer='DL3', kind='summary')
+        service.migrator.backfill_entries_origin(grant_safe_recall=True)
         self.assertIn('旧值', service.prompt_block('group', 7))
         with mock.patch.object(inject_mod, 'stable_block', wraps=inject_mod.stable_block) as build:
             with self.assertRaisesRegex(RuntimeError, 'rollback'):
@@ -780,6 +786,7 @@ store.remember('group', 7, 'user', '后续')
     def test_readonly_prompt_sees_external_commit(self):
         writer = self._store()
         entry = writer.insert('group', 7, '旧摘要', layer='DL3', kind='summary')
+        from plugins.memory.migrations_v2 import MigratorV2; MigratorV2(writer).backfill_entries_origin(grant_safe_recall=True)
         reader = self._store(reader=True)
         self.assertIn('旧摘要', inject_mod.build(reader, 'group', 7))
         # 独立连接直接提交，不经过本进程的缓存失效回调。
@@ -863,6 +870,7 @@ store.remember('group', 7, 'user', '后续')
         service = self._service()
         store = service.store
         store.insert('group', 7, '长期摘要ABC', layer='DL3', kind='summary')
+        service.migrator.backfill_entries_origin(grant_safe_recall=True)
         block = service.prompt_block('group', 7)
         self.assertIn('长期摘要ABC', block)
         real = store.conn
@@ -882,6 +890,7 @@ store.remember('group', 7, 'user', '后续')
         service = self._service()
         store = service.store
         store.insert('group', 7, '旧摘要XYZ', layer='DL3', kind='summary')
+        service.migrator.backfill_entries_origin(grant_safe_recall=True)
         self.assertIn('旧摘要XYZ', service.prompt_block('group', 7))
         started = threading.Event()
         release = threading.Event()

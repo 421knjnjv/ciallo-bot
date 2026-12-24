@@ -313,8 +313,11 @@ class MediaJournalIntegrationTests(unittest.TestCase):
         loader.load_all(self.ctx, os.path.join(ROOT, 'plugins'), only={'memory'})
         self.addCleanup(loader.unload_all, self.ctx)
         memory = self.ctx.get('memory')
-        memory.remember('group', 7, 'user', '帮我看看', name='甲', uid=1, ts=base_ts + 0.25)
-        memory.remember('group', 7, 'user', '第二条真实发言', name='甲', uid=1, ts=base_ts + 100.0)
+        from plugins.memory.eligibility import SourcePermit, PERM_ARCHIVE, PERM_RECALL, POLICY_VERSION
+        memory.remember('group', 7, 'user', '帮我看看', name='甲', uid=1, ts=base_ts + 0.25,
+                        permit=SourcePermit('mj:1', 'group', '7', '1', 'chat', POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL))
+        memory.remember('group', 7, 'user', '第二条真实发言', name='甲', uid=1, ts=base_ts + 100.0,
+                        permit=SourcePermit('mj:2', 'group', '7', '1', 'chat', POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL))
         self.assertEqual(len(memory.history('group', 7)), 1)
         journal_path = memory.journal_path('group', 7)
         with open(journal_path, encoding='utf-8') as handle:

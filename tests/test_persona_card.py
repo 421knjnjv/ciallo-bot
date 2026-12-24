@@ -216,6 +216,7 @@ class CardTests(unittest.TestCase):
         first, first_plugins = launch(self.card())
         memory = first.get('memory')
         memory.remember('private', 10001, 'user', '海岸的第一份记录')
+        memory.migrator.backfill_entries_origin(grant_safe_recall=True)
         reviews = first.get('reviews')
         reviews.record({'kind': 'private', 'user_id': 10001, 'text': '值班？'}, '已到岗。')
         first_plugins[6].state['current'] = 'session-test'

@@ -45,9 +45,12 @@ def main():
     memory = ctx.get('memory')
     check('后端是 sqlite', memory.backend == 'sqlite', memory.backend)
 
+    from plugins.memory.eligibility import SourcePermit, PERM_ARCHIVE, PERM_RECALL, PERM_FACT, POLICY_VERSION
     for i in range(25):
+        p = SourcePermit('t:%d' % i, 'group', '2000000005', '1000000002', 'chat',
+                         POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL | PERM_FACT)
         memory.remember('group', 2000000005, 'user' if i % 3 else 'assistant',
-                        '第%d条消息，聊到咖啡机和周末的安排' % i, name='主人', uid=1000000002)
+                        '第%d条消息，聊到咖啡机和周末的安排' % i, name='主人', uid=1000000002, permit=p)
 
     counts = memory.store.counts()
     check('窗口只剩 10 条', counts.get('L1', {}).get('n') == 10, counts)

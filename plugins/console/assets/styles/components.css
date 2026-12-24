@@ -519,11 +519,14 @@ tbody tr:hover {
 }
 .group-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px 170px;
+  grid-template-columns: minmax(0, 1fr) 140px 130px 110px;
   gap: 16px;
   align-items: center;
   padding: 14px 16px;
   border-bottom: 1px solid var(--border-subtle);
+}
+.group-bili small {
+  display: block;
 }
 .group-row:last-child {
   border-bottom: 0;
@@ -825,6 +828,7 @@ tbody tr:hover {
     gap: 10px 12px;
     padding: 13px 14px;
   }
+  .group-bili,
   .group-name {
     grid-column: 1 / -1;
   }

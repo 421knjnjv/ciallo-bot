@@ -191,6 +191,8 @@ class ContinuityTests(unittest.TestCase):
         row = mem_a.store.insert('group', 7, '火星基地建设方案', layer='DL3')
         other = mem_a.store.insert('private', 7, '火星基地私聊秘密', layer='DL3')
         mem_b.store.insert('group', 7, '木星基地', layer='DL3')
+        mem_a.migrator.backfill_entries_origin(grant_safe_recall=True)
+        mem_b.migrator.backfill_entries_origin(grant_safe_recall=True)
         self.assertIn('火星基地', mem_a.prompt_block('group', 7, '火星基地进度如何'))
         self.assertNotIn('私聊秘密', mem_a.prompt_block('group', 7, '火星基地'))
         self.assertIn('木星基地', mem_b.prompt_block('group', 7))

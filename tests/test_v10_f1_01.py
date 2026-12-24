@@ -676,8 +676,11 @@ class BackgroundPluginTests(unittest.TestCase):
         self.assertEqual([p.name for p in loaded], ['memory'])
         memory = ctx.get('memory')
         try:
+            from plugins.memory.eligibility import SourcePermit, PERM_ARCHIVE, PERM_RECALL, PERM_FACT, POLICY_VERSION
             for i in range(12):
-                memory.remember('group', 7, 'user', '待整理第%d条，内容长一点' % i)
+                p = SourcePermit('busy:%d' % i, 'group', '7', '1', 'chat',
+                                 POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL | PERM_FACT)
+                memory.remember('group', 7, 'user', '待整理第%d条，内容长一点' % i, permit=p)
             # 占满后台模型配额（另一线程持有，模拟后台任务占用）
             held = HeldGate(ctx.tasks.model_gate, background=True)
             held.__enter__()

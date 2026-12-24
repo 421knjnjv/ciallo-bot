@@ -196,6 +196,26 @@ def apply_digest(store, kind, key, batch, parsed, run_id=0):
             if store.summary_exists(src_key):
                 continue
             spans = [row.get('created_at') or now for row in rows]
+            derived_mask = None
+            policy_ver = 1
+            if getattr(store, 'conn', None) is not None:
+                from .eligibility import PERM_ARCHIVE, PERM_FACT, PERM_RECALL, POLICY_VERSION
+                policy_ver = POLICY_VERSION
+                qmarks = ','.join('?' for _ in src_ids)
+                orows = store.conn.execute(
+                    'SELECT e, mask, policy FROM origin WHERE k = ? AND s = ? AND e IN (' + qmarks + ')',
+                    [str(kind), str(key)] + [int(x) for x in src_ids],
+                ).fetchall()
+                if len(orows) != len(src_ids):
+                    continue
+                masks = [int(r['mask']) for r in orows]
+                if any((m & PERM_FACT) == 0 for m in masks):
+                    continue
+                inter = PERM_ARCHIVE | PERM_RECALL
+                for m in masks:
+                    inter &= m
+                derived_mask = inter
+                policy_ver = max(int(r['policy'] or POLICY_VERSION) for r in orows)
             summary_id = store.insert(kind, key, item.get('text') or '', role='', ts=now,
                                       layer='DL3', kind='summary',
                                       importance=float(item.get('importance') or 0.7),
@@ -203,6 +223,21 @@ def apply_digest(store, kind, key, batch, parsed, run_id=0):
                                       span=(min(spans), max(spans)), dedupe=src_key)
             if summary_id is None:
                 raise StorageError('整理摘要写入失败')
+            if derived_mask is not None and getattr(store, 'conn', None) is not None:
+                store.conn.execute(
+                    'INSERT OR IGNORE INTO origin '
+                    "(k, s, e, event, actor, src, policy, flags, mask) "
+                    "VALUES (?, ?, ?, ?, '', 'digest', ?, 0, ?)",
+                    (str(kind), str(key), int(summary_id), 'digest:' + src_key,
+                     int(policy_ver), int(derived_mask)),
+                )
+                for sid in src_ids:
+                    store.conn.execute(
+                        'INSERT OR IGNORE INTO entry_source (k, s, derived, source) VALUES (?, ?, ?, ?)',
+                        (str(kind), str(key), int(summary_id), int(sid)),
+                    )
+                if (derived_mask & 2) and getattr(store, 'index', None) is not None:
+                    store.index.index_entry(store.conn, str(kind), str(key), int(summary_id), item.get('text') or '')
             made += 1
 
         for index in parsed.get('keep') or []:
@@ -222,6 +257,14 @@ def apply_digest(store, kind, key, batch, parsed, run_id=0):
             changed = store.patch(target, **fields)
             if changed is not None and changed < len(target):
                 raise StorageError('整理来源更新不完整：%d/%d' % (changed or 0, len(target)))
+        if getattr(store, 'conn', None) is not None and ids:
+            placeholders = ','.join('?' for _ in ids)
+            store.conn.execute(
+                "UPDATE learn_work SET state='done',lease_id=NULL,lease_until=NULL "
+                "WHERE k=? AND s=? AND task='digest' AND state IN ('waiting','retry') "
+                "AND e IN (" + placeholders + ")",
+                [kind, str(key)] + ids,
+            )
     return made, len(set(cited)), len(set(keep))
 
 
@@ -260,6 +303,17 @@ def run_digest(store, llm, kind, key, batch=None, scene='', log=None):
         return {'ok': False, 'skipped': 'running'}
     try:
         rows = batch if batch is not None else store.take_pending(kind, key, MAX_BATCH)
+        if batch is not None and rows and getattr(store, 'conn', None) is not None:
+            rids = [int(r['id']) for r in rows if r.get('id') is not None]
+            if rids:
+                qmarks = ','.join('?' for _ in rids)
+                allowed = {
+                    int(r['e']) for r in store.conn.execute(
+                        'SELECT e FROM origin WHERE k = ? AND s = ? AND (mask & 4) != 0 AND e IN (' + qmarks + ')',
+                        [str(kind), str(key)] + rids,
+                    ).fetchall()
+                }
+                rows = [r for r in rows if int(r.get('id') or 0) in allowed]
         if len(rows) < MIN_BATCH:
             store.finish_run(run_id, 'skipped', error='batch too small: %d' % len(rows))
             return {'ok': False, 'skipped': 'small', 'n': len(rows)}

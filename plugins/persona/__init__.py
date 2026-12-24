@@ -1330,8 +1330,38 @@ class PersonaPlugin(BatchingMixin, Plugin):
                     payload['_other_bot'] = True
         except Exception:
             self.logger.debug('受话人继承计算失败', exc_info=True)
-        self.ctx.get('memory').remember(kind, key, 'user', text,
-                                        name=payload.get('nickname'), uid=payload.get('user_id'), ts=stamp)
+        permit = None
+        try:
+            from plugins.memory.eligibility import evaluate_permit
+            permit_payload = payload
+            if (is_handled(payload) and not is_blocked(payload) and not is_sensitive(payload)
+                    and not sensitive_text(payload.get('text'))
+                    and not str(payload.get('text') or '').lstrip().startswith('/')
+                    and (payload.get('images') or payload.get('forwards'))):
+                # Only a harmless placeholder is eligible for media continuity, never
+                # the original handled content. Injection flags remain intact.
+                text = '[图片]' if payload.get('images') else '[合并转发]'
+                permit_payload = dict(payload, handled=False, text=text)
+            permit = evaluate_permit(
+                permit_payload, role='user',
+                owner_uid=getattr(self, 'owner', '') or '',
+            )
+        except Exception:
+            permit = None
+        mem_svc = self.ctx.get('memory')
+        if permit is not None or getattr(mem_svc, 'backend', None) not in ('sqlite', 'json'):
+            try:
+                mem_svc.remember(kind, key, 'user', text,
+                                 name=payload.get('nickname'), uid=payload.get('user_id'),
+                                 ts=stamp, permit=permit)
+            except TypeError:
+                # Only legacy test doubles / third-party adapters lack the permit argument.
+                if getattr(mem_svc, 'backend', None) in ('sqlite', 'json'):
+                    raise
+                mem_svc.remember(kind, key, 'user', text,
+                                 name=payload.get('nickname'), uid=payload.get('user_id'), ts=stamp)
+        else:
+            self.logger.warning('缺少入站记忆许可，未写入')
         self._remember_media(payload)
         cognition = getattr(self, "cognition", None)
         if cognition is not None:

@@ -63,6 +63,7 @@ class ReplyReviews(Plugin):
     def _conn(self):
         conn = sqlite3.connect(self.path, timeout=5)
         conn.row_factory = sqlite3.Row
+        conn.execute('PRAGMA foreign_keys = ON')
         return conn
 
     @contextlib.contextmanager
@@ -131,6 +132,60 @@ class ReplyReviews(Plugin):
             if 'snapshot' not in cols:
                 # 生成前冻结的审核快照（实际入模历史/记忆/素材/工具、原始输出、后处理差异）。
                 conn.execute("ALTER TABLE replies ADD COLUMN snapshot TEXT DEFAULT ''")
+            if 'revision' not in cols:
+                conn.execute('ALTER TABLE replies ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
+            if 'delivery_key' not in cols:
+                conn.execute('ALTER TABLE replies ADD COLUMN delivery_key TEXT')
+            if 'last_actor' not in cols:
+                conn.execute("ALTER TABLE replies ADD COLUMN last_actor TEXT DEFAULT ''")
+            conn.execute(
+                'CREATE UNIQUE INDEX IF NOT EXISTS ux_replies_delivery '
+                'ON replies(delivery_key) WHERE delivery_key IS NOT NULL AND delivery_key <> ""'
+            )
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS reply_trace (
+                    rid TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    item_type TEXT NOT NULL,
+                    item_id TEXT NOT NULL,
+                    item_version INTEGER NOT NULL,
+                    k TEXT NOT NULL,
+                    s TEXT NOT NULL,
+                    section TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    partial INTEGER NOT NULL DEFAULT 0,
+                    selected INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY(rid, request_id, item_type, item_id, item_version, section, position),
+                    FOREIGN KEY(rid) REFERENCES replies(id) ON DELETE CASCADE
+                )
+            ''')
+            conn.execute('CREATE INDEX IF NOT EXISTS ix_trace_item ON reply_trace(item_type, item_id, item_version, created_at)')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS review_event (
+                    event_id TEXT PRIMARY KEY,
+                    rid TEXT NOT NULL,
+                    revision INTEGER NOT NULL,
+                    actor_type TEXT NOT NULL CHECK(actor_type IN ('human', 'auto', 'bulk', 'system')),
+                    operation TEXT NOT NULL,
+                    old_decision TEXT NOT NULL,
+                    new_decision TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    UNIQUE(rid, revision),
+                    FOREIGN KEY(rid) REFERENCES replies(id) ON DELETE CASCADE
+                )
+            ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS review_outbox (
+                    event_id TEXT PRIMARY KEY,
+                    state TEXT NOT NULL DEFAULT 'pending',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    next_attempt REAL NOT NULL,
+                    FOREIGN KEY(event_id) REFERENCES review_event(event_id) ON DELETE CASCADE
+                )
+            ''')
+            conn.execute('CREATE INDEX IF NOT EXISTS ix_review_outbox_due ON review_outbox(state, next_attempt)')
 
     @staticmethod
     def _safe_snapshot(snapshot):
@@ -146,12 +201,14 @@ class ReplyReviews(Plugin):
         except Exception:
             return ''
 
-    def record(self, payload, reply, why='', context=None, snapshot=None):
+    def record(self, payload, reply, why='', context=None, snapshot=None,
+               traces=None, delivery_key=None):
         body = str(reply or '').strip()
         if not body:
             return ''
         rid = uuid.uuid4().hex[:12]
         now = time.time()
+        dkey = str(delivery_key or '').strip() or None
         snap = self._safe_snapshot(snapshot if snapshot is not None else payload.get('_review_snapshot'))
         item = {
             'id': rid,
@@ -167,13 +224,81 @@ class ReplyReviews(Plugin):
             'updated_at': now,
         }
         with self._tx() as conn:
+            if dkey:
+                existing = conn.execute(
+                    'SELECT id FROM replies WHERE delivery_key = ?', (dkey,)
+                ).fetchone()
+                if existing:
+                    return str(existing['id'])
             conn.execute('''INSERT INTO replies
-                (id, ts, kind, session_key, sender, trigger, reply, context, snapshot, correction, note, status, decision, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'pending', '', ?)''',
+                (id, ts, kind, session_key, sender, trigger, reply, context, snapshot,
+                 correction, note, status, decision, updated_at, revision, delivery_key, last_actor)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'pending', '', ?, 0, ?, '')''',
                         (item['id'], item['ts'], item['kind'], item['session_key'],
                          item['sender'], item['trigger'], item['reply'], item['context'],
-                         item['snapshot'], item['updated_at']))
+                         item['snapshot'], item['updated_at'], dkey))
+            for idx, tr in enumerate(traces or (), 1):
+                if not isinstance(tr, dict):
+                    continue
+                scope = tr.get('scope') or [item['kind'], item['session_key']]
+                tk = str(scope[0] if len(scope) > 0 else item['kind'])
+                ts_key = str(scope[1] if len(scope) > 1 else item['session_key'])
+                conn.execute(
+                    'INSERT OR IGNORE INTO reply_trace '
+                    '(rid, request_id, item_type, item_id, item_version, k, s, section, '
+                    ' position, content_hash, partial, selected, created_at) '
+                    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (rid, str(tr.get('request_id') or 'req_default'),
+                     str(tr.get('item_type') or 'entry'), str(tr.get('item_id') or ''),
+                     int(tr.get('version') or tr.get('item_version') or 1),
+                     tk, ts_key, str(tr.get('section') or 'recall'),
+                     int(tr.get('position') or idx), str(tr.get('content_hash') or ''),
+                     int(bool(tr.get('partial'))), int(bool(tr.get('selected', 1))), now),
+                )
         return rid
+
+    def traces_for(self, rid):
+        with self._read() as conn:
+            rows = conn.execute(
+                'SELECT * FROM reply_trace WHERE rid = ? ORDER BY section ASC, position ASC',
+                (str(rid or ''),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def pull_outbox(self, limit=100):
+        now = time.time()
+        with self._read() as conn:
+            rows = conn.execute(
+                'SELECT e.event_id, e.rid, e.revision, e.actor_type, e.operation, '
+                'e.old_decision, e.new_decision, e.created_at '
+                'FROM review_outbox o JOIN review_event e ON e.event_id = o.event_id '
+                "WHERE o.state = 'pending' AND o.next_attempt <= ? "
+                'ORDER BY e.created_at ASC, e.revision ASC LIMIT ?',
+                (now, int(limit)),
+            ).fetchall()
+            out = []
+            for r in rows:
+                ev = dict(r)
+                trows = conn.execute(
+                    'SELECT item_type, item_id, item_version, section, position '
+                    'FROM reply_trace WHERE rid = ?',
+                    (ev['rid'],),
+                ).fetchall()
+                ev['traces'] = [dict(t) for t in trows]
+                out.append(ev)
+        return out
+
+    def ack_outbox(self, event_ids):
+        ids = [str(x) for x in (event_ids or ()) if str(x)]
+        if not ids:
+            return 0
+        with self._tx() as conn:
+            placeholders = ','.join('?' for _ in ids)
+            cur = conn.execute(
+                "UPDATE review_outbox SET state = 'done' WHERE event_id IN (" + placeholders + ')',
+                ids,
+            )
+            return cur.rowcount
 
     def _row(self, row):
         item = dict(row)
@@ -282,26 +407,37 @@ class ReplyReviews(Plugin):
                 out['pending'] += count
         return out
 
-    def revise(self, rid, decision, correction, note='', public=None, public_note=None):
+    def revise(self, rid, decision, correction, note='', public=None, public_note=None,
+               actor_type='human', expected_revision=None):
         decision = str(decision or '').strip()
         if decision not in ('speak', 'silent', 'wrong_target'):
             decision = ''
+        actor = actor_type if actor_type in ('human', 'auto', 'bulk', 'system') else 'human'
         text = str(correction or '').strip()
+        now = time.time()
         with self._tx() as conn:
-            row = conn.execute('SELECT reply FROM replies WHERE id = ?', (str(rid or ''),)).fetchone()
-            if not row:
+            existing = conn.execute(
+                'SELECT reply, decision, public, public_note, revision, last_actor '
+                'FROM replies WHERE id = ?',
+                (str(rid or ''),)).fetchone()
+            if not existing:
+                return False
+            cur_rev = int(existing['revision'] or 0)
+            if expected_revision is not None and cur_rev != int(expected_revision):
+                return False
+            # 自动判定不得覆盖已由人工确认的结论
+            if actor == 'auto' and str(existing['last_actor'] or '') == 'human':
                 return False
             if decision in ('silent', 'wrong_target'):
                 text = ''
             elif decision == 'speak' and not text:
-                text = str(row['reply'] or '').strip()
+                text = str(existing['reply'] or '').strip()
             status = decision or 'pending'
-            sets = ['correction = ?', 'note = ?', 'status = ?', 'decision = ?', 'updated_at = ?']
-            args = [text, str(note or '').strip(), status, decision, time.time()]
-            existing = conn.execute(
-                'SELECT decision, public, public_note FROM replies WHERE id = ?',
-                (str(rid or ''),)).fetchone()
-            old_decision = str(existing['decision'] or '') if existing else ''
+            next_rev = cur_rev + 1
+            sets = ['correction = ?', 'note = ?', 'status = ?', 'decision = ?',
+                    'updated_at = ?', 'revision = ?', 'last_actor = ?']
+            args = [text, str(note or '').strip(), status, decision, now, next_rev, actor]
+            old_decision = str(existing['decision'] or '')
             old_public = int(existing['public'] or 0) if existing else 0
             old_public_note = str(existing['public_note'] or '') if existing else ''
             allowed_public = decision in ('speak', 'silent')
@@ -328,6 +464,17 @@ class ReplyReviews(Plugin):
                 args.append('')
             args.append(str(rid or ''))
             conn.execute('UPDATE replies SET ' + ', '.join(sets) + ' WHERE id = ?', args)
+            ev_id = 'rev_' + uuid.uuid4().hex[:14]
+            conn.execute(
+                'INSERT INTO review_event '
+                '(event_id, rid, revision, actor_type, operation, old_decision, new_decision, created_at) '
+                "VALUES (?, ?, ?, ?, 'revise', ?, ?, ?)",
+                (ev_id, str(rid or ''), next_rev, actor, old_decision, decision, now),
+            )
+            conn.execute(
+                "INSERT INTO review_outbox (event_id, state, attempts, next_attempt) VALUES (?, 'pending', 0, ?)",
+                (ev_id, now),
+            )
         return True
 
     def set_public(self, rid, public=True, public_note=None):

@@ -14,6 +14,8 @@
 - [旧版配置和数据迁移](docs/migration.md)
 - [插件清单](docs/plugins.md)
 - [安全与数据管理](docs/security.md)
+- [B 站视频自动摘要](docs/bili.md)
+- [记忆、词库与学习 v2 实现说明](docs/cognition-v2-implementation.md)
 
 ## 使用与部署
 

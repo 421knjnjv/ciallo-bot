@@ -41,7 +41,7 @@ def main():
     p.data['items'].append({'term': '手动词', 'meaning': '手动意思', 'gid': '', 'weight': 2})
     check('手动记的（无群号）全局生效', '手动词' in p.jargon_block('20000009', '手动词'))
     check('无匹配返回空', not p.jargon_block('20000009', '你好'))
-    check('跨群匹配', '绷不住了' in p.jargon_block('20000009', '蚌埠住了'))
+    check('跨群私有词隔离', '绷不住了' not in p.jargon_block('20000009', '蚌埠住了'))
 
 
     print(chr(10) + '结果：%s' % ('全部通过' if not FAILS else '失败 %d 项: %s' % (len(FAILS), FAILS)))

@@ -33,8 +33,29 @@ def _finite(value):
 
 def json_object(raw):
     try:
-        return json.loads(raw.decode('utf-8-sig'), object_pairs_hook=_unique,
+        text = raw.decode('utf-8-sig')
+        depth = 0
+        quoted = escaped = False
+        for ch in text:
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif ch == '\\':
+                    escaped = True
+                elif ch == '"':
+                    quoted = False
+            elif ch == '"':
+                quoted = True
+            elif ch in '[{':
+                depth += 1
+                if depth > 33:
+                    raise PersonaError('TOO_LARGE')
+            elif ch in ']}':
+                depth -= 1
+        return json.loads(text, object_pairs_hook=_unique,
                           parse_float=_finite, parse_constant=_finite)
+    except PersonaError:
+        raise
     except RecursionError:
         raise PersonaError('TOO_LARGE') from None
     except (UnicodeError, ValueError):

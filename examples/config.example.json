@@ -121,6 +121,16 @@
     },
     "quote_reply": true
   },
+  "bili": {
+    "enabled": false,
+    "proxy": "",
+    "default_groups": [],
+    "credentials_file": "./data/bili-credentials.json",
+    "include_comments": false,
+    "inspect_timeout": 45,
+    "summary_timeout": 30,
+    "reply_chars": 1200
+  },
   "diary": {
     "dir": "./data/diary",
     "logs": "./data/logs",

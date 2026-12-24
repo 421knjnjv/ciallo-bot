@@ -148,8 +148,12 @@ class SqliteStore:
         else:
             os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
             self._acquire_writer()
+        self.index = None
         if self.read_only:
             self.conn = self._open_readonly()
+            from . import index as index_mod
+            self.index = index_mod.ChineseIndex(self)
+            self.index.has_fts5 = index_mod.fts5_available(self.conn)
         else:
             try:
                 self.conn = self._open_writable()
@@ -171,7 +175,7 @@ class SqliteStore:
                                isolation_level=None)
         conn.row_factory = sqlite3.Row
         for pragma in ('PRAGMA journal_mode=WAL', 'PRAGMA synchronous=NORMAL',
-                       'PRAGMA busy_timeout=15000'):
+                       'PRAGMA busy_timeout=15000', 'PRAGMA foreign_keys=ON'):
             try:
                 conn.execute(pragma)
             except sqlite3.Error as error:
@@ -239,6 +243,10 @@ class SqliteStore:
                     if name not in cols:
                         self.conn.execute(
                             'ALTER TABLE journal_pending ADD COLUMN %s %s' % (name, ddl))
+                from . import index as index_mod
+                from . import schema_v2
+                self.index = index_mod.ChineseIndex(self)
+                schema_v2.apply_schema_v2(self.conn, self.index)
             except sqlite3.Error as error:
                 raise StorageError('初始化记忆库表结构失败：%s' % error)
 
@@ -375,6 +383,10 @@ class SqliteStore:
             self._commit(True)
             return True
 
+    def recall_acl_epoch(self):
+        with self.lock:
+            return self._meta('recall_acl_epoch', '0')
+
     def _meta(self, key, default=None):
         row = self.conn.execute('SELECT v FROM meta WHERE k = ?', (key,)).fetchone()
         return row['v'] if row else default
@@ -457,13 +469,58 @@ class SqliteStore:
             self._mark_dirty(session_kind, session_key)
             return row['id']
 
-    def remember(self, kind, key, role, text, name='', uid=None, ts=None):
+    def _record_permit_tx(self, kind, key, entry_id, text, name='', uid=None, permit=None):
+        """在当前写事务内写入 origin、人物关系、中文索引投影及学习任务。"""
+        if permit is None or not entry_id:
+            return
+        from .eligibility import PERM_LEX, PERM_RECALL, normalize_scope, normalize_uid
+        k, s = normalize_scope(kind, key)
+        if not k or not s:
+            return
+        actor = normalize_uid(permit.actor_uid or uid)
+        self.conn.execute(
+            'INSERT OR IGNORE INTO origin '
+            '(k, s, e, event, actor, src, policy, flags, mask) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (k, s, int(entry_id), permit.event_key, actor, permit.source_type,
+             int(permit.policy_version), int(permit.safety_flags), int(permit.mask)),
+        )
+        if actor:
+            lbl = str(name or actor).strip()[:40] or actor
+            self.conn.execute(
+                'INSERT INTO person (k, s, uid, label) VALUES (?, ?, ?, ?) '
+                'ON CONFLICT(k, s, uid) DO UPDATE SET label = excluded.label',
+                (k, s, actor, lbl),
+            )
+            self.conn.execute(
+                "INSERT OR IGNORE INTO mention (k, s, e, uid, role) VALUES (?, ?, ?, ?, 'speaker')",
+                (k, s, int(entry_id), actor),
+            )
+        if permit.allows(PERM_RECALL) and getattr(self, 'index', None) is not None:
+            self.index.index_entry(self.conn, k, s, int(entry_id), text)
+        if k == 'group' and permit.allows(PERM_LEX):
+            now = time.time()
+            for task in ('jargon', 'expression'):
+                self.conn.execute(
+                    'INSERT OR IGNORE INTO learn_work '
+                    "(k, s, e, task, state, policy, attempts, due_at) "
+                    "VALUES (?, ?, ?, ?, 'waiting', ?, 0, ?)",
+                    (k, s, int(entry_id), task, int(permit.policy_version), now),
+                )
+
+    def remember(self, kind, key, role, text, name='', uid=None, ts=None, permit=None):
         """记一条到 L1 窗口；超出 live_max 的最老条目挤到 DL1 等整理。
 
         数据库事务提交成功后才把下沉内容记入待归档队列并尝试写 Markdown；
         写归档失败时待补偿记录留在库里，由后续 flush_pending_journals 重试。
         """
         self._require_writable()
+        if permit is not None:
+            from .eligibility import PERM_ARCHIVE, SourcePermit, normalize_scope
+            if (not isinstance(permit, SourcePermit)
+                    or normalize_scope(kind, key) != normalize_scope(permit.session_kind, permit.session_key)
+                    or not permit.allows(PERM_ARCHIVE)):
+                return [], 0
         dropped = []
         with self.lock:
             self._begin()
@@ -471,6 +528,8 @@ class SqliteStore:
                 inserted = self.insert(kind, key, text, role=role, name=name, uid=uid, ts=ts)
                 if str(text or '').strip() and inserted is None:
                     raise sqlite3.OperationalError('insert 未返回条目 id')
+                if permit is not None and inserted:
+                    self._record_permit_tx(kind, key, inserted, text, name=name, uid=uid, permit=permit)
                 rows = self.conn.execute(
                     'SELECT ' + COLUMNS + ' FROM entries WHERE session_kind = ? AND session_key = ?'
                     " AND layer = 'L1' ORDER BY created_at ASC, id ASC", (kind, str(key))).fetchall()
@@ -482,6 +541,19 @@ class SqliteStore:
                         'UPDATE entries SET layer = ?, digest_state = ?, next_digest_at = ?,'
                         ' updated_at = ? WHERE id IN (' + ','.join('?' * len(ids)) + ')',
                         ['DL1', 'pending', now, now] + ids)
+                    from .eligibility import PERM_FACT, POLICY_VERSION
+                    for oid in ids:
+                        orow = self.conn.execute(
+                            'SELECT mask, policy FROM origin WHERE k = ? AND s = ? AND e = ?',
+                            (kind, str(key), int(oid)),
+                        ).fetchone()
+                        if orow and (int(orow['mask']) & PERM_FACT):
+                            self.conn.execute(
+                                'INSERT OR IGNORE INTO learn_work '
+                                "(k, s, e, task, state, policy, attempts, due_at) "
+                                "VALUES (?, ?, ?, 'digest', 'waiting', ?, 0, ?)",
+                                (kind, str(key), int(oid), int(orow['policy'] or POLICY_VERSION), now),
+                            )
                     dropped = [{'role': r['speaker'], 'content': r['text'], 'ts': r['created_at'],
                                 'name': (_loads(r['people'], []) or [''])[0],
                                 '_entry_id': r['id']} for r in overflow]
@@ -529,6 +601,9 @@ class SqliteStore:
             self.conn.execute(
                 'UPDATE entries SET superseded_by = -1, updated_at = ? WHERE id IN ('
                 + ','.join('?' * len(ids)) + ')', [now] + ids)
+            if getattr(self, 'index', None) is not None:
+                for sid in ids:
+                    self.index.remove_entry(self.conn, kind, key, int(sid))
             self._mark_dirty(kind, key)
             return len(ids)
 
@@ -572,7 +647,9 @@ class SqliteStore:
     def history(self, kind, key, limit=None):
         with self.lock:
             sql = ('SELECT ' + COLUMNS + ' FROM entries WHERE session_kind = ? AND session_key = ?'
-                   " AND layer = 'L1' AND state = 'live'")
+                   " AND layer = 'L1' AND state = 'live'"
+                   ' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+                   ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 2) != 0)')
             args = [kind, str(key)]
             if limit and limit > 0:
                 rows = list(reversed(self.conn.execute(sql + ' ORDER BY created_at DESC, id DESC LIMIT ?',
@@ -588,10 +665,14 @@ class SqliteStore:
                         'uid': int(row['uid']) if str(row['uid']).isdigit() else row['uid']})
         return out[-limit:] if limit else out
 
-    def rows(self, kind, key, layer, limit=None, order='DESC'):
+    def rows(self, kind, key, layer, limit=None, order='DESC', recall_only=False):
         with self.lock:
             sql = ('SELECT ' + COLUMNS + ' FROM entries WHERE session_kind = ? AND session_key = ?'
-                   " AND layer = ? AND state IN ('live', 'faded') ORDER BY created_at " + order)
+                   " AND layer = ? AND state IN ('live', 'faded')")
+            if recall_only:
+                sql += (' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+                        ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 2) != 0)')
+            sql += ' ORDER BY created_at ' + order
             args = [kind, str(key), layer]
             if limit:
                 sql += ' LIMIT ?'
@@ -636,7 +717,9 @@ class SqliteStore:
         where = '(' + (' OR ' if partial else ' AND ').join(['text LIKE ?'] * len(like)) + ')'
         # 淡出的不消失：仍然能搜到，只是排在后面（"忘掉"= 不再主动注入，不是删）
         sql = ('SELECT ' + COLUMNS + ' FROM entries WHERE ' + where +
-               " AND state IN ('live', 'faded') AND superseded_by IS NULL")
+               " AND state IN ('live', 'faded') AND superseded_by IS NULL"
+               ' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+               ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 2) != 0)')
         args = list(like)
         if layers:
             sql += ' AND layer IN (' + ','.join('?' for _ in layers) + ')'
@@ -723,7 +806,9 @@ class SqliteStore:
                         entry_id = int(entry_id)
                     except (TypeError, ValueError):
                         continue
-                    sql = 'SELECT id FROM entries WHERE id = ?'
+                    sql = ('SELECT id FROM entries WHERE id = ?'
+                           ' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+                           ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 2) != 0)')
                     args = [entry_id]
                     if kind is not None:
                         sql += ' AND session_kind = ?'
@@ -760,6 +845,15 @@ class SqliteStore:
                     ' run_id, snapshot) VALUES(?,?,?,?,?,?,?,?)',
                     (time.time(), 'forget', int(entry_id), row['session_kind'], row['session_key'],
                      reason, run_id, json.dumps(dict(row), ensure_ascii=False)))
+                if getattr(self, 'index', None) is not None:
+                    descendants = self.conn.execute(
+                        'WITH RECURSIVE d(e) AS (SELECT derived FROM entry_source WHERE k=? AND s=? AND source=? '
+                        'UNION SELECT es.derived FROM entry_source es JOIN d ON es.source=d.e WHERE es.k=? AND es.s=?) '
+                        'SELECT e FROM d',
+                        (row['session_kind'], row['session_key'], int(entry_id),
+                         row['session_kind'], row['session_key'])).fetchall()
+                    for related in [int(entry_id)] + [int(v['e']) for v in descendants]:
+                        self.index.remove_entry(self.conn, row['session_kind'], row['session_key'], related)
                 self.conn.execute('DELETE FROM entries WHERE id = ?', (int(entry_id),))
                 self._mark_dirty(row['session_kind'], row['session_key'])
                 self._commit(True)
@@ -792,6 +886,8 @@ class SqliteStore:
                 "SELECT session_kind, session_key, COUNT(*) AS n, MIN(next_digest_at) AS due"
                 " FROM entries WHERE layer = 'DL1' AND digest_state IN ('pending', 'failed')"
                 ' AND (next_digest_at IS NULL OR next_digest_at <= ?)'
+                ' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+                ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 4) != 0)'
                 ' GROUP BY session_kind, session_key HAVING n >= ? ORDER BY due ASC',
                 (now, max(1, int(min_batch)))).fetchall()
         return [{'kind': r['session_kind'], 'key': r['session_key'], 'n': int(r['n'])}
@@ -804,6 +900,8 @@ class SqliteStore:
                 'SELECT ' + COLUMNS + ' FROM entries WHERE session_kind = ? AND session_key = ?'
                 " AND layer = 'DL1' AND digest_state IN ('pending', 'failed')"
                 ' AND (next_digest_at IS NULL OR next_digest_at <= ?)'
+                ' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+                ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 4) != 0)'
                 ' ORDER BY created_at ASC, id ASC LIMIT ?',
                 (kind, str(key), now, int(limit))).fetchall()
             return [dict(r) for r in rows]
@@ -871,7 +969,10 @@ class SqliteStore:
         with self.lock:
             rows = self.conn.execute(
                 'SELECT ' + COLUMNS + ' FROM entries WHERE session_kind = ? AND session_key = ?'
-                " AND layer = 'DL3' AND state = 'live' ORDER BY created_at DESC LIMIT ?",
+                " AND layer = 'DL3' AND state = 'live' AND superseded_by IS NULL"
+                ' AND EXISTS (SELECT 1 FROM origin o WHERE o.k = entries.session_kind'
+                ' AND o.s = entries.session_key AND o.e = entries.id AND (o.mask & 2) != 0)'
+                ' ORDER BY created_at DESC LIMIT ?',
                 (kind, str(key), int(limit))).fetchall()
         return [dict(r) for r in rows]
 

@@ -124,7 +124,7 @@ class Pipeline(unittest.TestCase):
         return self.p._flush(self.p._conv_key(m),{'items':[m],'first':time.monotonic()})
     def seed(self):self.assertTrue(self.flush('数据库备份',at_me=True));self.assertTrue(self.flush('耳机选购',uid=2,at_me=True))
     def test_real_parallel_prompt_and_recall(self):
-        self.seed();self.mem.store.insert('group',7,'数据库备份，本群旧事标记 OUR_DB_123',layer='DL2');self.mem.store.insert('group',8,'数据库备份，其他群秘密 OUTSIDE_123',layer='DL2')
+        self.seed();self.mem.store.insert('group',7,'数据库备份，本群旧事标记 OUR_DB_123',layer='DL2');self.mem.store.insert('group',8,'数据库备份，其他群秘密 OUTSIDE_123',layer='DL2');self.mem.migrator.backfill_entries_origin(grant_safe_recall=True)
         self.assertTrue(self.flush('那具体呢'));self.assertEqual(self.sent[-1][0],1);self.assertEqual(len(self.routes),0)
         prompt='\n'.join(x['content'] for x in self.prompts[-1]);self.assertIn('【当前关联话题】',prompt);self.assertIn('数据库备份',prompt);self.assertIn('OUR_DB_123',prompt);self.assertNotIn('OUTSIDE_123',prompt)
     def test_semantic_rescue(self):

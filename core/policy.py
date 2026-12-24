@@ -47,8 +47,8 @@ def sensitive_text(text):
 
 
 def ineligible_for_learning(payload):
-    """被拦截、已被消费或标记敏感的消息不参与学习/观察。"""
-    return is_consumed(payload) or is_sensitive(payload)
+    """被拦截、已被消费、标记敏感或命中注入特征的消息不参与学习/观察。"""
+    return is_consumed(payload) or is_sensitive(payload) or is_injection(payload)
 
 
 def mark_blocked(payload, reason=''):

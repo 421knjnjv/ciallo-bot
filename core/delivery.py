@@ -284,14 +284,20 @@ def record_simulated(ctx, kind='external', action='', payload=None, text=None, *
 
 
 def is_silence_marker(text):
-    """判断整条文本是否为模型的沉默标记。"""
+    """判断整条文本是否为模型的沉默标记（忽略大小写与首尾空白）。"""
     return isinstance(text, str) and text.strip().casefold() == '<silent>'
+
+
+# 兼容旧调用名。
+is_silent_marker = is_silence_marker
 
 
 def send(ctx, payload, text):
     """统一发送文本消息（调用方仍需自行做 outbound_check）。"""
     if is_silence_marker(text):
-        return make('rejected', reason='silent')
+        result = make('rejected', reason='silent')
+        record_result(ctx, result, channel='send')
+        return result
     if is_shadow(ctx):
         record_simulated(ctx, kind='send', action='send', payload=payload, text=text)
         result = make('simulated', reason='shadow')

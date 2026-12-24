@@ -56,6 +56,7 @@ class RecoveryTests(BaseIntegration):
                 self.ctx.provide('memory',memory)
                 memory.store.insert('group',7,'SQLite 数据库怎么备份：本群项目约定每周留存快照。',layer='DL2')
                 memory.store.insert('group',8,'SQLite 数据库怎么备份：其他群机密标记 CROSS_GROUP_123。',layer='DL2')
+                memory.migrator.backfill_entries_origin(grant_safe_recall=True)
                 self.ctx.provide('llm',lambda *a,**k:'使用在线备份接口。')
                 self.ctx.provide('sender',lambda *a: {'status':'ok','retcode':0})
                 a=self.p('SQLite 数据库怎么备份',at_me=True)

@@ -58,6 +58,7 @@ class V10F003Tests(unittest.TestCase):
     def test_readonly_connection_is_database_level_readonly(self):
         writer = self._store()
         entry_id = writer.insert('group', 7, '只读测试')
+        from plugins.memory.migrations_v2 import MigratorV2; MigratorV2(writer).backfill_entries_origin(grant_safe_recall=True)
         self.assertTrue(entry_id)
         writer.conn.execute(
             "INSERT INTO digest_runs(session_kind, session_key, status, started_at)"
@@ -97,6 +98,7 @@ class V10F003Tests(unittest.TestCase):
     def test_readonly_service_skips_recovery_and_migration(self):
         writer = self._store()
         writer.insert('group', 7, '已有记忆')
+        from plugins.memory.migrations_v2 import MigratorV2; MigratorV2(writer).backfill_entries_origin(grant_safe_recall=True)
         writer.conn.execute(
             "INSERT INTO digest_runs(session_kind, session_key, status, started_at)"
             " VALUES('group','7','running',?)", (time.time(),))
@@ -153,7 +155,8 @@ class V10F003Tests(unittest.TestCase):
         store.conn = real
         self.assertEqual(store.history('group', 7), [])
         # 失败后连接仍可用，下一次写入正常提交
-        store.remember('group', 7, 'user', '恢复后写入')
+        from plugins.memory.eligibility import SourcePermit, PERM_ARCHIVE, PERM_RECALL, POLICY_VERSION
+        store.remember('group', 7, 'user', '恢复后写入', permit=SourcePermit('f03:rec', 'group', '7', '1', 'chat', POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL))
         self.assertEqual(len(store.history('group', 7)), 1)
 
     def test_save_commit_failure_is_not_swallowed(self):
@@ -171,6 +174,7 @@ class V10F003Tests(unittest.TestCase):
     def test_attend_and_forget_rollback_on_commit_failure(self):
         store = self._store()
         entry_id = store.insert('group', 7, '待确认')
+        from plugins.memory.migrations_v2 import MigratorV2; MigratorV2(store).backfill_entries_origin(grant_safe_recall=True)
         real = store.conn
         store.conn = _CommitFailConn(real)
         with self.assertRaises(CommitError):
@@ -187,7 +191,8 @@ class V10F003Tests(unittest.TestCase):
         service = self._service(live_max=2)
         store = service.store
         for i in range(12):
-            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i)
+            from plugins.memory.eligibility import SourcePermit, PERM_ARCHIVE, PERM_RECALL, PERM_FACT, POLICY_VERSION
+            service.remember('group', 7, 'user', '待整理第%d条，内容足够长' % i, permit=SourcePermit('f03:d:%d' % i, 'group', '7', '1', 'chat', POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL | PERM_FACT))
         self.assertEqual(len(store.take_pending('group', 7)), 10)
         original = store.patch
 
@@ -275,6 +280,7 @@ class V10F003Tests(unittest.TestCase):
         service = self._service()
         store = service.store
         entry_id = store.insert('group', 7, '临时秘密标记XYZ', layer='DL3', kind='summary')
+        service.migrator.backfill_entries_origin(grant_safe_recall=True)
         block = service.prompt_block('group', 7)
         self.assertIn('临时秘密标记XYZ', block)
         self.assertTrue(service.forget(entry_id))
@@ -285,6 +291,7 @@ class V10F003Tests(unittest.TestCase):
         service = self._service()
         store = service.store
         store.insert('group', 7, '很旧的L2条目', layer='L2')
+        service.migrator.backfill_entries_origin(grant_safe_recall=True)
         block = service.prompt_block('group', 7)
         self.assertIn('很旧的L2条目', block)
         old = time.time() - 400 * 86400

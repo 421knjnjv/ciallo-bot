@@ -203,6 +203,8 @@ def run(store, data_dir, journal_dir, log=None, live_max=60, with_journal=False,
         if with_journal:
             import_journal(store, journal_dir, stats, log)
         promote_windows(store, live_max, log)
+        from .migrations_v2 import MigratorV2
+        MigratorV2(store, getattr(store, 'index', None)).backfill_entries_origin(grant_safe_recall=True)
         store._set_meta('migrated_at', time.strftime('%F %T'))
         store._set_meta('migrate_stats', json.dumps(stats, ensure_ascii=False))
     report = os.path.join(data_dir, 'memory-migrate-report.json')

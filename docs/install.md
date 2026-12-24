@@ -19,3 +19,5 @@ cp examples/config.example.json data/config.json
 5. 从仓库根目录执行 `python3 -B app.py --config data/config.json`。可使用 `--selftest` 检查启动就绪性。
 
 缺失或无效人格卡会在加载插件前退出，状态码为 2。仅查看 CLI 帮助可执行 `python3 -B app.py --help`。
+
+使用 B 站视频自动摘要时，另按 [B 站视频自动摘要](bili.md) 安装 `requirements-bili.txt` 并在配置中启用 `bili`。

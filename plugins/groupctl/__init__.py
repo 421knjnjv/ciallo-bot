@@ -8,6 +8,7 @@ import time
 
 from core.plugin import Plugin
 
+_UNSET = ...  # 模块重载前后的默认参数保持同一身份
 MODES = ('off', 'normal', 'mention')
 FREQUENCIES = ('low', 'medium', 'high', 'very_high')
 
@@ -28,19 +29,30 @@ class GroupControlPlugin(Plugin):
         base = self.cfg('app.data_dir') or 'data'
         self.file = os.path.join(base, self.cfg('groupctl.file') or 'group-control.json')
         self.lock = threading.RLock()
+        defaults = self.cfg('bili.default_groups', [])
+        if not isinstance(self.cfg('bili', {}), dict):
+            defaults = []
+        self.bili_defaults = set(defaults) if isinstance(defaults, list) and all(
+            isinstance(g, str) and g.isdigit() for g in defaults) else set()
         self.state = self._load()
         self.provide('groupctl', self)
         self.logger.info('群聊控制：%d 个群有单独设置', len(self.state.get('groups') or {}))
 
     # ---------- 存取 ----------
     def _load(self):
+        self.read_ok = True
         try:
             with open(self.file, encoding='utf-8') as handle:
                 data = json.load(handle)
             if isinstance(data, dict) and isinstance(data.get('groups'), dict):
                 return data
-        except (OSError, ValueError):
+        except FileNotFoundError:
+            if not os.path.lexists(self.file):
+                return {'version': 1, 'groups': {}}
+        except (OSError, ValueError, RecursionError):
             pass
+        self.read_ok = False
+        self.logger.warning('群控文件读取异常，B站解析已关闭')
         return {'version': 1, 'groups': {}}
 
     def _save(self):
@@ -103,9 +115,16 @@ class GroupControlPlugin(Plugin):
             roll = random.random()
         return float(roll) < prof['chance']
 
+    def bili_enabled(self, gid):
+        with self.lock:
+            entry = self.state['groups'].get(str(gid), {})
+            if not self.read_ok or not isinstance(entry, dict):
+                return False
+            return entry.get('bili_enabled', str(gid) in self.bili_defaults) is True
+
     def get(self, gid):
         return {'mode': self.mode(gid), 'frequency': self.frequency(gid),
-                'profile': self.profile(gid)}
+                'bili_enabled': self.bili_enabled(gid), 'profile': self.profile(gid)}
 
     def mode_allows(self, gid, mention=False):
         """统一解释三种群模式：返回 (是否放行, 模式)。observe=off，mention 仅点名放行。"""
@@ -121,7 +140,7 @@ class GroupControlPlugin(Plugin):
             return list((self.state.get('groups') or {}).keys())
 
     # ---------- 写 ----------
-    def set(self, gid, mode=None, frequency=None):
+    def set(self, gid, mode=None, frequency=None, bili_enabled=_UNSET):
         gid = str(gid)
         with self.lock:
             entry = dict((self.state.get('groups') or {}).get(gid) or {})
@@ -133,6 +152,10 @@ class GroupControlPlugin(Plugin):
                 if frequency not in FREQUENCIES:
                     raise ValueError('频率不对：%s' % frequency)
                 entry['frequency'] = frequency
+            if bili_enabled is not _UNSET:
+                if type(bili_enabled) is not bool or not self.read_ok:
+                    raise ValueError('B站解析开关类型错误或群控文件异常')
+                entry['bili_enabled'] = bili_enabled
             if not entry:
                 raise ValueError('没有可保存的字段')
             entry['updated'] = int(time.time())

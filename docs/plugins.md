@@ -4,7 +4,7 @@
 
 ## 概览
 
-- 插件发现数：38
+- 插件发现数：39
 - 清单格式版本：1
 
 ## 插件清单
@@ -13,6 +13,7 @@
 |---|---|---|---|---|---|---|
 | agent | 0.1 | 轻量执行体 | — | llm:tools, sender | — | — |
 | autoreview | 0.1 | 定时小结 + 自动初判 + 大问题提醒 | — | llm, reviews, sender | — | — |
+| bili | 0.1 | 按群解析 B 站视频链接，基于公开元信息与字幕生成文本摘要 | onebot, groupctl, persona | — | bili | — |
 | blacklist | 0.1 | 黑名单：多次注入的人直接不处理 | — | — | blacklist | — |
 | chatlog | 0.1 | 聊天全量日志（兼容格式） | — | — | — | — |
 | commands | 0.1 | 文本命令集 | — | sender | — | — |
@@ -54,6 +55,9 @@
 
 ```mermaid
 graph LR
+  bili -->|requires| onebot
+  bili -->|requires| groupctl
+  bili -->|requires| persona
   persona -->|requires| memory
   persona -->|requires| quality
   proactive -->|requires| persona
@@ -61,6 +65,7 @@ graph LR
 
 服务提供方：
 
+- `bili` ← bili
 - `blacklist` ← blacklist
 - `diary` ← diary
 - `emotion` ← emotion
@@ -114,6 +119,14 @@ graph LR
 配置段键名：`confidence`, `enabled`, `groups`, `hours`, `max_msgs`, `state_file`
 
 源码引用的配置路径：`autoreview`, `autoreview.judge_concurrency`, `chatlog.dir`, `llm.model`, `persona.owner`
+
+### bili
+
+按群解析 B 站视频链接，基于公开元信息与字幕生成文本摘要
+
+配置段键名：`credentials_file`, `default_groups`, `enabled`, `include_comments`, `inspect_timeout`, `proxy`, `reply_chars`, `summary_timeout`
+
+源码引用的配置路径：`app.data_dir`, `bili.credentials_file`, `bili.enabled`, `bili.include_comments`, `bili.inspect_timeout`, `bili.proxy`, `bili.reply_chars`, `bili.summary_timeout`, `llm.max_tokens`, `llm.model`, `onebot.self_id`, `persona.owner`
 
 ### blacklist
 
@@ -177,7 +190,7 @@ Emotion Core v1.0 宿主适配器
 
 配置段键名：`every`, `file`
 
-源码引用的配置路径：`expressions`
+源码引用的配置路径：`expressions`, `memory.v2_learning`
 
 ### forward
 
@@ -191,7 +204,7 @@ Emotion Core v1.0 宿主适配器
 
 群聊开关与接话频率
 
-源码引用的配置路径：`app.data_dir`, `groupctl.file`
+源码引用的配置路径：`app.data_dir`, `bili`, `bili.default_groups`, `groupctl.file`
 
 ### growth
 
@@ -223,7 +236,7 @@ Emotion Core v1.0 宿主适配器
 
 配置段键名：`enabled`, `file`, `learn_every`, `limit`, `max_items`
 
-源码引用的配置路径：`jargon`, `llm.model`
+源码引用的配置路径：`jargon`, `llm.model`, `memory.v2_learning`
 
 ### kb
 
@@ -263,7 +276,7 @@ DeepSeek / OpenAI 兼容接口
 
 配置段键名：`backend`, `db`, `digest_backlog`, `journal_dir`, `live_max`, `migrate`, `write_mode`
 
-源码引用的配置路径：`app.data_dir`, `chatlog.dir`, `memory`, `memory.digest_backlog`, `memory.digest_min_batch`, `memory.quiet_sec`
+源码引用的配置路径：`app.data_dir`, `chatlog.dir`, `memory`, `memory.digest_backlog`, `memory.digest_min_batch`, `memory.quiet_sec`, `memory.v2_batch_size`, `memory.v2_learning`, `memory.v2_max_sessions`
 
 ### mood
 
@@ -329,7 +342,7 @@ OneBot v11 收发明通道
 
 冷场时主动说话
 
-源码引用的配置路径：`proactive`
+源码引用的配置路径：`onebot.self_id`, `proactive`
 
 ### quality
 

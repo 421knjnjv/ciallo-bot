@@ -69,7 +69,16 @@ def main():
     check('拦内网', p.safe_url('http://10.1.2.3/x'), False)
     check('拦元数据地址', p.safe_url('http://169.254.169.254/'), False)
     check('拦非 http', p.safe_url('file:///etc/passwd'), False)
-    check('放行公网', p.safe_url('https://example.com/'), True)
+    from unittest.mock import patch
+    import socket
+    def dns_result(ip):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, 443))]
+    with patch('core.net.socket.getaddrinfo', return_value=dns_result('93.184.216.34')):
+        check('放行模拟公网DNS', p.safe_url('https://example.com/'), True)
+    with patch('core.net.socket.getaddrinfo', return_value=dns_result('10.0.0.7')):
+        check('域名解析到内网时拒绝', p.safe_url('https://example.com/'), False)
+    with patch('core.net.socket.getaddrinfo', side_effect=socket.gaierror('fixture')):
+        check('解析失败时拒绝', p.safe_url('https://example.com/'), False)
     trust = type('X', (), {'allow_hosts': ['127.0.0.1'], 'allow_private': False})()
     check('显式信任例外', WebReadPlugin.safe_url(trust, 'http://127.0.0.1/'), True)
 

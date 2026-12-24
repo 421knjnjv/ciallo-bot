@@ -233,21 +233,25 @@ class JargonPlugin(Plugin):
         return global_item
 
     def meaning_for(self, item, gid=None):
-        """跨群匹配后，优先用这个群自己的释义（variants 里按群存的）。"""
-        if gid is not None and isinstance(item, dict):
+        """优先用本群自己的释义（variants）；其他群私有词条只匹配词名，不回退其私有释义。"""
+        if not isinstance(item, dict):
+            return ''
+        if gid is not None:
+            target = str(gid).strip()
             for variant in item.get('variants') or []:
-                if str(variant.get('gid') or '') == str(gid):
+                if str(variant.get('gid') or '').strip() == target:
                     text = str(variant.get('meaning') or '').strip()
                     if text:
                         return text
-        return str((item or {}).get('meaning') or '')
+            owner = str(item.get('gid') or '').strip()
+            if owner and not bool(item.get('public')) and owner != target:
+                return ''
+        return str(item.get('meaning') or '')
 
     def match(self, gid, text, limit=None):
-        """本地检索：跨群匹配全部词条，只返回窗口里真的出现的（词条名或别名）。
+        """本地检索：跨群匹配全部词条（V10），只返回窗口里真的出现的词条名或别名。
 
-        纯字符串匹配，不花模型调用；长词优先，避免「bp」这种两字母词抢在
-        「bpms」前面。没有命中就返回空列表——宁可不注入，也不拿不相干的词刷屏。
-        有歧义的词用 variants 里该群的释义；都没有就用主释义，再由人工改。
+        跨群命中的私有词条只保留词名，释义由 meaning_for 按群隔离，不泄露他群私有释义。
         """
         body = str(text or '').lower()
         if not body:
@@ -277,12 +281,23 @@ class JargonPlugin(Plugin):
         picked = self.match(gid, text)
         if not picked:
             return ''
-        lines = ['- %s：%s' % (x['term'], self.meaning_for(x, gid)[:80]) for x in picked]
+        lines = []
+        for x in picked:
+            meaning = self.meaning_for(x, gid)[:80]
+            if not meaning:
+                # 其他群私有词条：允许跨群识别词名，但不把他群私有释义注入本群。
+                continue
+            lines.append('- %s：%s' % (x['term'], meaning))
+        if not lines:
+            return ''
         return '【群里的黑话】\n' + '\n'.join(lines)
 
     # ---------- 学 ----------
     def on_message(self, payload):
         if not self.enabled or not payload or payload.get('kind') != 'group':
+            return None
+        if (self.cfg('memory.v2_learning', False)
+                and getattr(self.ctx.get('memory'), 'backend', None) == 'sqlite'):
             return None
         if ineligible_for_learning(payload):
             return None

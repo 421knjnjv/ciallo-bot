@@ -105,12 +105,22 @@ class AutoReviewPlugin(Plugin):
                 failed.append(item)
                 continue
             note = str(result.get('note') or '')
-            if self._is_big(result):
-                self.reviews.revise(rid, '', '', '[待人工] ' + note)
+            expected_rev = item.get('revision')
+            is_big = self._is_big(result)
+            dec = '' if is_big else result.get('decision')
+            corr = '' if is_big else result.get('correction')
+            full_note = ('[待人工] ' if is_big else '[自动] ') + note
+            try:
+                ok = self.reviews.revise(rid, dec, corr, full_note,
+                                         actor_type='auto', expected_revision=expected_rev)
+            except TypeError:
+                ok = self.reviews.revise(rid, dec, corr, full_note)
+            if ok is False:
+                self.logger.info('自动评审跳过已被人工或新版本更新的记录：%s', rid)
+                continue
+            if is_big:
                 big.append(result)
             else:
-                self.reviews.revise(rid, result.get('decision'), result.get('correction'),
-                                    '[自动] ' + note)
                 small.append(result)
 
         summary = self._summary(messages, start, now)

@@ -72,8 +72,16 @@ def send_and_commit(host, payload, text, kind, key, quality_key, why=''):
             snapshot = payload.get('_review_snapshot')
             if isinstance(snapshot, dict):
                 snapshot = dict(snapshot, sent_text=text, delivered_message_id=str(message_id or ''))
-            reviews.record(payload, text, why=why, context=host._review_context(payload),
-                           snapshot=snapshot)
+            traces = payload.get('_exposure_traces')
+            dkey = ('msg:%s:%s:%s' % (kind, key, message_id)) if message_id else None
+            try:
+                rid = reviews.record(payload, text, why=why, context=host._review_context(payload),
+                                     snapshot=snapshot, traces=traces, delivery_key=dkey)
+            except TypeError:
+                rid = reviews.record(payload, text, why=why, context=host._review_context(payload),
+                                     snapshot=snapshot)
+            if rid:
+                payload['_review_rid'] = rid
         except Exception as error:
             host.logger.warning('记录回复失败: %s', type(error).__name__)
     meme = host.ctx.get('meme')
@@ -93,7 +101,29 @@ def send_and_commit(host, payload, text, kind, key, quality_key, why=''):
         return None
     memory = host.ctx.get('memory')
     try:
-        memory.remember(kind, key, 'assistant', text, uid=payload.get('self_id'))
+        assist_permit = None
+        try:
+            from plugins.memory.eligibility import (
+                PERM_ARCHIVE, PERM_RECALL, POLICY_VERSION, SourcePermit,
+            )
+            ev_id = str(message_id or ('reply:%s:%s:%.6f' % (kind, key, time.time())))
+            assist_permit = SourcePermit(
+                event_key=ev_id,
+                session_kind=str(kind or ''),
+                session_key=str(key or ''),
+                actor_uid=str(payload.get('self_id') or ''),
+                source_type='assistant_reply',
+                policy_version=POLICY_VERSION,
+                safety_flags=0,
+                mask=PERM_ARCHIVE | PERM_RECALL,
+            )
+        except Exception:
+            assist_permit = None
+        try:
+            memory.remember(kind, key, 'assistant', text,
+                            uid=payload.get('self_id'), permit=assist_permit)
+        except TypeError:
+            memory.remember(kind, key, 'assistant', text, uid=payload.get('self_id'))
     except Exception:
         host.logger.exception('回复已发送，但记忆写入失败')
     payload.pop('_turn_policy', None)

@@ -454,6 +454,8 @@ export async function renderGroups(root) {
         '<select class="input" data-mode>' + options + "</select></div>" +
         '<div class="group-field"><label>接话频率</label>' +
         '<select class="input" data-freq' + (mode === "normal" ? "" : " disabled") + ">" + freqs + "</select></div>" +
+        '<div class="group-bili"><label><input type="checkbox" data-bili' +
+        (group.bili_enabled ? " checked" : "") + '> B站解析</label><small class="muted"></small></div>' +
         "</div>"
       );
     })
@@ -464,42 +466,48 @@ export async function renderGroups(root) {
   const note = document.createElement("p");
   note.className = "muted";
   note.textContent =
-    "关 = 观察模式，不回复但继续记录和学习；只回艾特 = 只回 @ 或叫名字；全开 = 按频率接话；未接管的群选全开会自动加入接管列表。";
+    "关 = 观察模式，不回复但继续记录和学习；只回艾特 = 只回 @ 或叫名字；全开 = 按频率接话；未接管的群选全开会自动加入接管列表。开启 B站解析后，只回艾特模式也会自动解析链接。";
   root.append(note);
 
   wrap.querySelectorAll(".group-row[data-gid]").forEach((row) => {
     const modeSel = row.querySelector("[data-mode]");
     const freqSel = row.querySelector("[data-freq]");
     const gid = row.dataset.gid;
-    const syncFreq = () => {
-      freqSel.disabled = modeSel.value !== "normal";
+    const bili = row.querySelector("[data-bili]");
+    const reason = row.querySelector(".group-bili small");
+    let enabled = bili.checked;
+    let active = !row.querySelector(".inactive-badge");
+    const sync = (saving) => {
+      modeSel.disabled = saving;
+      freqSel.disabled = saving || modeSel.value !== "normal";
+      reason.textContent = !active ? "未接管" : modeSel.value === "off" ? "群聊已关闭" : "";
+      bili.disabled = saving || !!reason.textContent;
     };
-    const save = async () => {
-      modeSel.disabled = true;
-      freqSel.disabled = true;
+    const save = async (event) => {
+      const onlyBili = event.target === bili;
+      sync(true);
       try {
-        await api("groups/" + encodeURIComponent(gid), {
+        const result = await api("groups/" + encodeURIComponent(gid), {
           method: "POST",
-          body: { mode: modeSel.value, frequency: freqSel.value },
+          body: onlyBili ? { bili_enabled: bili.checked } : { mode: modeSel.value, frequency: freqSel.value },
         });
-        row.dataset.mode = modeSel.value;
-        row.dataset.freq = freqSel.value;
-        row.querySelector(".inactive-badge")?.remove();
+        active = result.active;
+        enabled = result.group.bili_enabled;
+        if (active) row.querySelector(".inactive-badge")?.remove();
+        row.dataset.mode = active ? result.group.mode : "off";
+        row.dataset.freq = result.group.frequency;
         toast("已保存，立即生效");
       } catch (error) {
         toast(error.message, true);
-        modeSel.value = row.dataset.mode || "normal";
-        freqSel.value = row.dataset.freq || "medium";
       } finally {
-        modeSel.disabled = false;
-        syncFreq();
+        bili.checked = enabled;
+        modeSel.value = row.dataset.mode;
+        freqSel.value = row.dataset.freq;
+        sync(false);
       }
     };
-    modeSel.addEventListener("change", () => {
-      syncFreq();
-      save();
-    });
-    freqSel.addEventListener("change", save);
+    sync(false);
+    for (const input of [modeSel, freqSel, bili]) input.addEventListener("change", save);
   });
 }
 

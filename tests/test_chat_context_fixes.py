@@ -258,6 +258,7 @@ class MemorySourceTests(unittest.TestCase):
                          kind='raw', importance=0.9)
             store.insert('group', 9, '很久以前不重要的事', role='user', name='群友', layer='L2',
                          kind='raw', importance=0.1, ts=time.time() - 5 * 86400)
+            svc.migrator.backfill_entries_origin(grant_safe_recall=True)
             # 被纠正后的旧事实不再被召回
             self.assertGreaterEqual(svc.supersede('group', 9, '凌晨四点'), 1)
             self.assertFalse(any('凌晨四点' in h['text'] for h in svc.search_hits('凌晨四点')))

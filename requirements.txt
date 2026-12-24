@@ -6,3 +6,4 @@ chinese-calendar>=1.12
 # 人格卡格式与 JSON Schema 校验：
 PyYAML>=6.0
 jsonschema>=4.18
+# 可选插件 bili（B 站链接解析与可选扫码登录）另外需要 httpx 与 qrcode，版本见 requirements-bili.txt。

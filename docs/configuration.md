@@ -12,6 +12,8 @@
 | `persona.behavior` | 运维显式覆盖卡片的行为枚举。 |
 | `persona.allow_high_tools`、`websearch.hourly_cap`、`websearch.daily_cap` | 独立运行策略。 |
 | `console.enabled`、`console.auth` | 控制台开关与认证模式。 |
+| `bili.enabled`、`bili.default_groups`、`bili.proxy`、`bili.credentials_file` | B 站链接解析的启用开关、默认群、代理与可选登录凭据文件，见 [B 站视频自动摘要](bili.md)。默认关闭且默认群为空。 |
+| `memory.v2_learning` | 启用 v2 学习调度（仅 SQLite 后端），默认关闭，见 [记忆、词库与学习 v2 实现说明](cognition-v2-implementation.md)。 |
 
 ## 凭据
 

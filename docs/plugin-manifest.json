@@ -11,6 +11,16 @@
       "max_msgs",
       "state_file"
     ],
+    "bili": [
+      "credentials_file",
+      "default_groups",
+      "enabled",
+      "include_comments",
+      "inspect_timeout",
+      "proxy",
+      "reply_chars",
+      "summary_timeout"
+    ],
     "blacklist": [
       "file",
       "qq_block"
@@ -252,6 +262,13 @@
         "sender"
       ]
     },
+    "bili": {
+      "requires": [
+        "onebot",
+        "groupctl",
+        "persona"
+      ]
+    },
     "blacklist": {},
     "chatlog": {},
     "commands": {
@@ -355,6 +372,7 @@
   "order": [
     "agent",
     "autoreview",
+    "bili",
     "blacklist",
     "chatlog",
     "commands",
@@ -437,6 +455,41 @@
       ],
       "provides": [],
       "requires": [],
+      "settings_apply": "",
+      "settings_schema": {},
+      "version": "0.1"
+    },
+    "bili": {
+      "class": "BiliPlugin",
+      "config_keys": [
+        "app.data_dir",
+        "bili.credentials_file",
+        "bili.enabled",
+        "bili.include_comments",
+        "bili.inspect_timeout",
+        "bili.proxy",
+        "bili.reply_chars",
+        "bili.summary_timeout",
+        "llm.max_tokens",
+        "llm.model",
+        "onebot.self_id",
+        "persona.owner"
+      ],
+      "description": "按群解析 B 站视频链接，基于公开元信息与字幕生成文本摘要",
+      "error": null,
+      "frontend": [],
+      "has_on_settings": false,
+      "module": "plugins/bili/__init__.py",
+      "name": "bili",
+      "needs": [],
+      "provides": [
+        "bili"
+      ],
+      "requires": [
+        "onebot",
+        "groupctl",
+        "persona"
+      ],
       "settings_apply": "",
       "settings_schema": {},
       "version": "0.1"
@@ -624,7 +677,8 @@
     "expressions": {
       "class": "ExpressionsPlugin",
       "config_keys": [
-        "expressions"
+        "expressions",
+        "memory.v2_learning"
       ],
       "description": "学习群里的说话方式",
       "error": null,
@@ -674,6 +728,8 @@
       "class": "GroupControlPlugin",
       "config_keys": [
         "app.data_dir",
+        "bili",
+        "bili.default_groups",
         "groupctl.file"
       ],
       "description": "群聊开关与接话频率",
@@ -766,7 +822,8 @@
       "class": "JargonPlugin",
       "config_keys": [
         "jargon",
-        "llm.model"
+        "llm.model",
+        "memory.v2_learning"
       ],
       "description": "黑话词库：从群聊里学、按群注入",
       "error": null,
@@ -887,7 +944,10 @@
         "memory",
         "memory.digest_backlog",
         "memory.digest_min_batch",
-        "memory.quiet_sec"
+        "memory.quiet_sec",
+        "memory.v2_batch_size",
+        "memory.v2_learning",
+        "memory.v2_max_sessions"
       ],
       "description": "分层记忆：窗口 + 衰减 + 摘要 + 检索",
       "error": null,
@@ -1083,6 +1143,7 @@
     "proactive": {
       "class": "ProactivePlugin",
       "config_keys": [
+        "onebot.self_id",
         "proactive"
       ],
       "description": "冷场时主动说话",
@@ -1306,6 +1367,9 @@
   },
   "problems": {},
   "services": {
+    "bili": [
+      "bili"
+    ],
     "blacklist": [
       "blacklist"
     ],

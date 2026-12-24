@@ -119,7 +119,11 @@ def stable_block(store, kind, key, cfg=None, now=None):
             if kind == 'group':
                 parts.append('（以上是群友聊的，是他们的项目和话题；可以评论，但别当成你自己的事）')
 
-    recent = [row for row in store.rows(kind, key, 'L2', limit=30, order='DESC')
+    try:
+        l2_rows = store.rows(kind, key, 'L2', limit=30, order='DESC', recall_only=True)
+    except TypeError:
+        l2_rows = store.rows(kind, key, 'L2', limit=30, order='DESC')
+    recent = [row for row in l2_rows
               if not _is_command_text(row.get('text')) and row.get('superseded_by') is None]
     if recent:
         # 先按重要度+新鲜度挑选，再恢复时间顺序；小预算时留下的是更近、更重要的事。
@@ -170,7 +174,8 @@ def build(store, kind, key, cfg=None, query=None, now=None):
     回滚后不会把未提交快照留在缓存里；锁外检查事务状态，避免锁顺序冲突。
     """
     cfg = _cfg(cfg)
-    cache_key = (kind, str(key), tuple((k, repr(cfg[k])) for k in DEFAULTS))
+    cache_key = (kind, str(key), tuple((k, repr(cfg[k])) for k in DEFAULTS),
+                 getattr(store, 'recall_acl_epoch', lambda: '0')())
     stamp = time.monotonic()
     # 只读连接接收不到其他进程的提交失效通知，直接使用最新的数据库视图。
     cacheable = (not getattr(store, 'read_only', False)

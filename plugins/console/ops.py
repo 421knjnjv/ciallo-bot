@@ -521,6 +521,7 @@ class OperationsMixin:
                 'name': names.get(gid) or ('群 ' + gid),
                 'mode': mode,
                 'frequency': entry['frequency'],
+                'bili_enabled': entry.get('bili_enabled') is True,
                 'active': gid in active,
             })
         groups.sort(key=lambda item: (not item['active'], item['name'], item['gid']))
@@ -543,6 +544,11 @@ class OperationsMixin:
         allowed = self._known_groups(active)
         if gid not in allowed:
             return {'ok': False, 'error': '这个群不在已知群列表里'}
+        extra = {}
+        if 'bili_enabled' in body:
+            if type(body['bili_enabled']) is not bool:
+                return {'ok': False, 'error': 'B站解析开关必须是布尔值'}
+            extra['bili_enabled'] = body['bili_enabled']
         mode = body.get('mode')
         if mode in ('normal', 'mention') and gid not in active:
             ok, error = self._enable_group(gid)
@@ -550,12 +556,13 @@ class OperationsMixin:
                 return {'ok': False, 'error': error}
             active.add(gid)
         try:
-            entry = ctl.set(gid, mode, body.get('frequency'))
+            entry = ctl.set(gid, mode, body.get('frequency'), **extra)
         except (ValueError, OSError) as error:
             return {'ok': False, 'error': str(error) or '群聊设置保存失败'}
         self._audit_group(ip, gid, entry)
         return {'ok': True, 'group': {
-            'gid': gid, 'mode': entry['mode'], 'frequency': entry['frequency']},
+            'gid': gid, 'mode': entry['mode'], 'frequency': entry['frequency'],
+            'bili_enabled': entry.get('bili_enabled') is True},
             'active': gid in active}
 
     def _enable_group(self, gid):

@@ -54,14 +54,32 @@ class MemoryService:
                 raise RuntimeError('记忆库写锁被其他进程占用，exclusive 模式下拒绝以只读启动')
             if not self.read_only:
                 # 只有拿到写者资格的实例才允许恢复、建表和迁移
-                self.store.crash_recovery()
-                if conf.get('migrate', True) and not self.store._meta('migrated_at'):
-                    from . import migrate
-                    self.migrate_stats = migrate.run(
-                        self.store, base, self.store.journal_dir, logger, self.live_max,
-                        bool(conf.get('migrate_journal')), **(migration_sources or {}))
-                    if logger:
-                        logger.info('记忆迁移完成：%s', self.migrate_stats)
+                try:
+                    self.store.crash_recovery()
+                    if conf.get('migrate', True):
+                        if not self.store._meta('migrated_at'):
+                            from . import migrate
+                            self.migrate_stats = migrate.run(
+                                self.store, base, self.store.journal_dir, logger, self.live_max,
+                                bool(conf.get('migrate_journal')), **(migration_sources or {}))
+                            if logger:
+                                logger.info('记忆迁移完成：%s', self.migrate_stats)
+                        # v2 来源回填独立于旧 JSON 导入标记；只在获得写者资格时执行。
+                        with self.store.atomic():
+                            if not self.store._meta('cognition_origin_backfill_v1'):
+                                from .migrations_v2 import MigratorV2
+                                stats = MigratorV2(self.store, self.store.index).backfill_entries_origin()
+                                self.store._set_meta('cognition_origin_backfill_v1', 'done')
+                                if logger:
+                                    logger.info('来源迁移完成：%s', stats)
+                    with self.store.atomic():
+                        if not self.store._meta('derived_acl_repair_v1'):
+                            from .migrations_v2 import MigratorV2
+                            MigratorV2(self.store, self.store.index).repair_derived_permissions()
+                            self.store._set_meta('derived_acl_repair_v1', 'done')
+                except BaseException:
+                    self.store.close()
+                    raise
             elif logger:
                 logger.info('记忆库以只读方式打开，跳过崩溃恢复与迁移')
         else:
@@ -71,6 +89,31 @@ class MemoryService:
                 self.live_max)
             self.read_only = False
         self.cfg = conf
+        self.people = None
+        self.lexicon = None
+        self.rules = None
+        self.learning = None
+        self.recall_engine = None
+        self.feedback_consumer = None
+        self.migrator = None
+        if self.backend == 'sqlite':
+            from .people import PeopleRepo
+            from .lexicon import LexiconRepo
+            from .rule_store import RuleRepo
+            from .learning import LearningScheduler
+            from .recall import RecallEngine
+            from .feedback import FeedbackConsumer
+            from .migrations_v2 import MigratorV2
+            self.people = PeopleRepo(self.store)
+            self.lexicon = LexiconRepo(self.store)
+            self.rules = RuleRepo(self.store)
+            self.learning = LearningScheduler(self.store, self.lexicon, logger=logger)
+            self.recall_engine = RecallEngine(
+                self.store, getattr(self.store, 'index', None),
+                self.people, self.lexicon, self.rules,
+            )
+            self.feedback_consumer = FeedbackConsumer(self.store, logger=logger)
+            self.migrator = MigratorV2(self.store, getattr(self.store, 'index', None))
 
     # ---------- 兼容层 ----------
     @property
@@ -79,9 +122,17 @@ class MemoryService:
             return self.store.legacy_view()
         return self.store.data
 
-    def remember(self, kind, key, role, text, name='', uid=None, ts=None):
+    def remember(self, kind, key, role, text, name='', uid=None, ts=None, permit=None):
         try:
-            dropped, total = self.store.remember(kind, key, role, text, name=name, uid=uid, ts=ts)
+            if self.backend == 'sqlite':
+                dropped, total = self.store.remember(
+                    kind, key, role, text, name=name, uid=uid, ts=ts, permit=permit)
+            else:
+                if permit is not None:
+                    from .eligibility import PERM_ARCHIVE, PERM_RECALL
+                    if not (permit.allows(PERM_ARCHIVE) and permit.allows(PERM_RECALL)):
+                        return [], 0
+                dropped, total = self.store.remember(kind, key, role, text, name=name, uid=uid, ts=ts)
         except ReadOnlyError:
             if self.log:
                 self.log.debug('记忆库只读，忽略写入')
@@ -206,6 +257,18 @@ class MemoryService:
         if self.backend != 'sqlite':
             return self.store.summary(kind, key)
         return inject_mod.build(self.store, kind, key, self.cfg, query)
+
+    def recall_scoped(self, scope, query, limit=6, explicit_uids=()):
+        """统一授权多路召回（需提供 ReadScope）。"""
+        if self.backend != 'sqlite' or self.recall_engine is None:
+            return {'intent': 'casual', 'hits': [], 'tracebacks': [], 'target_uids': []}
+        return self.recall_engine.recall(scope, query, limit=limit, explicit_uids=explicit_uids)
+
+    def build_context_plan(self, scope, query, explicit_uids=()):
+        """构造分区上下文与曝光清单（前缀稳态区 + 动态尾部区）。"""
+        if self.backend != 'sqlite' or self.recall_engine is None:
+            return {'intent': 'casual', 'stable_text': '', 'dynamic_text': '', 'traces': [], 'hits': []}
+        return self.recall_engine.build_context_plan(scope, query, explicit_uids=explicit_uids)
 
     def search_hits(self, query, limit=6, kind=None, key=None):
         return self.store.search(query, limit=limit, kind=kind, key=key)
@@ -370,6 +433,7 @@ class MemoryPlugin(Plugin):
             every = int(conf.get('digest_every') or 120)
             self.every('digest', every, self.tick_digest)
             self.every('decay', int(conf.get('decay_every') or 3600), self.service.decay)
+            self.every('feedback', int(conf.get('feedback_every') or 120), self.tick_feedback)
         self.every('flush', 60, self.tick_flush)
         self.logger.info('记忆后端 %s，窗口 %d%s', self.service.backend, self.service.live_max,
                          '（只读）' if self.service.read_only else '')
@@ -418,13 +482,45 @@ class MemoryPlugin(Plugin):
             self.logger.warning('归档补偿仍有 %s 条待重试', failed)
         return self.service.save()
 
+    def tick_feedback(self):
+        """定时按事件 ID 幂等消费 reviews outbox（观察态，不自动改写人格）。"""
+        consumer = getattr(self.service, 'feedback_consumer', None)
+        reviews = self.ctx.get('reviews')
+        if consumer is None or reviews is None or self.service.read_only:
+            return {'consumed': 0, 'acked': 0}
+        try:
+            return consumer.consume_from_reviews(reviews)
+        except Exception:
+            self.logger.debug('反馈消费失败', exc_info=True)
+            return {'consumed': 0, 'acked': 0}
+
     def tick_digest(self):
+        learning = getattr(self.service, 'learning', None)
+        if learning is not None and not self.service.read_only:
+            try:
+                learning.reclaim_expired_leases()
+            except Exception:
+                self.logger.debug('回收过期学习租约失败', exc_info=True)
         llm = self.ctx.get('llm')
         if llm is None:
             return
         # 整理属于后台模型任务：每次模型调用经过统一并发闸门，繁忙时整批保留。
         def gated(messages, **kwargs):
             return self.model_request(llm, messages, kind='digest', **kwargs)
+
+        if bool(self.cfg('memory.v2_learning', False)) and learning is not None:
+            if self.service.read_only:
+                return
+            def joint_call(system, user):
+                return gated([{'role': 'system', 'content': system},
+                              {'role': 'user', 'content': user}],
+                             temperature=0.3, max_tokens=900)
+            return learning.run_due(joint_call,
+                max_sessions=int(self.cfg('memory.v2_max_sessions') or 2),
+                batch_size=int(self.cfg('memory.v2_batch_size') or 20),
+                digest_quiet=int(self.cfg('memory.quiet_sec') or 180),
+                digest_min=int(self.cfg('memory.digest_min_batch') or 10),
+                digest_backlog=int(self.cfg('memory.digest_backlog') or 50))
 
         results = self.service.digest_tick(
             gated, quiet_sec=int(self.cfg('memory.quiet_sec') or 180),

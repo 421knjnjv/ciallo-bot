@@ -179,7 +179,15 @@ class ProactivePlugin(Plugin):
         memory = self.ctx.get('memory')
         if memory is not None:
             try:
-                memory.remember('group', gid, 'assistant', text)
+                if getattr(memory, 'backend', None) == 'sqlite':
+                    from plugins.memory.eligibility import SourcePermit, POLICY_VERSION, PERM_ARCHIVE, PERM_RECALL
+                    import uuid
+                    permit = SourcePermit('proactive:' + uuid.uuid4().hex, 'group', str(gid),
+                                          str(self.cfg('onebot.self_id') or ''), 'assistant_reply',
+                                          POLICY_VERSION, 0, PERM_ARCHIVE | PERM_RECALL)
+                    memory.remember('group', gid, 'assistant', text, permit=permit)
+                else:
+                    memory.remember('group', gid, 'assistant', text)
             except Exception:
                 self.logger.exception('冒泡已发送，但记忆写入失败')
         try:

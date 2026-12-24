@@ -56,6 +56,9 @@ class ExpressionsPlugin(Plugin):
     def on_message(self, payload):
         if not payload or payload.get('kind') != 'group':
             return None
+        if (self.cfg('memory.v2_learning', False)
+                and getattr(self.ctx.get('memory'), 'backend', None) == 'sqlite'):
+            return None
         if ineligible_for_learning(payload):
             return None
         text = (payload.get('text') or '').strip()
