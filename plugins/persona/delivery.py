@@ -9,7 +9,7 @@ import time
 
 from core import delivery
 from core import media_trace
-from core.policy import quality_commit
+from core.policy import group_mode_allows, quality_commit
 
 SEND_STATE_OUTCOME = {
     'rejected': 'send_failed',
@@ -18,13 +18,14 @@ SEND_STATE_OUTCOME = {
 }
 
 _FENCE_LINE = re.compile(r'(?m)^[^\n]*```[^\n]*(?:\n|$)')
+MAX_SEND_SEGMENTS = 32
 
 
 def reset_reply_fields(payload):
     """清理上一轮遗留的回复结果字段，避免串到本轮。"""
     for name in ('_reply_outcome', '_sent_text', '_delivery_fallback',
                  '_delivered_message_id', '_delivered_message_ids',
-                 '_reply_delivery', '_delivery_segments',
+                 '_reply_delivery', '_delivery_segments', '_delivery_failure',
                  '_review_snapshot', '_quote_message_id'):
         payload.pop(name, None)
 
@@ -109,66 +110,98 @@ def _message_id_of(result):
     return message_id
 
 
-def send_and_commit(host, payload, text, kind, key, quality_key, why='', finish_reason=None):
-    """发送回复并在确认送达后提交状态。返回最终回复文本或 None。
+def _send_allowed(host, payload, kind, key):
+    """分段间复核现有群聊开关/任务状态；不扩大权限。"""
+    if getattr(host, '_closed', False) or not getattr(host, 'enabled', True):
+        return False
+    if kind == 'group' and hasattr(host, 'groups'):
+        try:
+            if int(key or 0) not in host.active_groups():
+                return False
+            ctl = host.ctx.get('groupctl')
+            mentioned = any(host._is_mention(x) for x in payload.get('batch') or [payload])
+            allowed, _mode = group_mode_allows(ctl, key, mention=mentioned)
+            return allowed
+        except Exception as error:
+            host.logger.warning('分段发送权限复核失败，停止发送: %s', type(error).__name__)
+            return False
+    return True
 
-    仅当 finish_reason == 'length'（模型输出被 max_tokens 截断）时按自然边界
-    拆成多条消息逐条发送、逐条确认；整体文本只做一次质量/记忆/审核提交。
-    其他情况保持原状：单条发送、单条确认。
-    """
-    if getattr(host, '_closed', False):
+
+def send_and_commit(host, payload, text, kind, key, quality_key, why='', finish_reason=None):
+    """逐段确认；完整回复或确认前缀仅提交一次，未确认部分不落账、不重发。"""
+    if not _send_allowed(host, payload, kind, key):
         return None
-    if finish_reason == 'length':
-        segments = split_segments(text, _segment_limit(host))
+    limit = _segment_limit(host)
+    if finish_reason == 'length' and len(text) > limit * MAX_SEND_SEGMENTS:
+        segments = None
     else:
-        segments = [text]
-    if not segments:
-        segments = [text]
-    message_id = None
+        segments = split_segments(text, limit) if finish_reason == 'length' else [text]
+        segments = segments or [text]
+    if segments is None or len(segments) > MAX_SEND_SEGMENTS:
+        payload['_reply_outcome'] = 'send_failed'
+        payload['_reply_delivery'] = 'rejected'
+        payload['_delivery_failure'] = 'segment_limit'
+        host.logger.warning('分段数量超过硬上限（%d），未发送', MAX_SEND_SEGMENTS)
+        return None
+
     message_ids = []
+    confirmed = []
+    failure = None
     for index, segment in enumerate(segments):
+        if not _send_allowed(host, payload, kind, key):
+            failure = 'disabled'
+            break
         # 后续分段不重复引用同一条被回复消息，避免每段都带引用。
         send_payload = payload if index == 0 else dict(payload, _quote_message_id='')
-        result = delivery.send(host.ctx, send_payload, segment,
-                               count_effective=(index == 0))
-        if getattr(host, '_closed', False):
-            return None
+        result = delivery.send(host.ctx, send_payload, segment, count_effective=(index == 0))
         state = result.get('delivery')
-        if state == 'rejected' and result.get('reason') == 'silent':
-            payload['_reply_outcome'] = 'silent'
-            return None
-        if state == 'simulated':
-            # 影子模式：只记录“本来会回什么”，不写已送达记忆/审核/冷却。
-            payload["_reply_outcome"] = "simulated"
+        if state == 'confirmed':
+            confirmed.append(segment)
+            mid = _message_id_of(result)
+            if mid is not None:
+                message_ids.append(mid)
+            continue
+        if state == 'simulated' and not confirmed:
+            payload['_reply_outcome'] = 'simulated'
             payload['_reply_delivery'] = 'simulated'
             delivery.record_simulated(host.ctx, kind='reply', action='send',
                                       payload=payload, text=text)
             return None
-        if state != 'confirmed':
-            payload["_reply_outcome"] = SEND_STATE_OUTCOME.get(state, 'send_failed')
-            payload['_reply_delivery'] = state or 'unknown'
-            if len(segments) > 1:
-                payload['_delivery_segments'] = {'sent': index, 'total': len(segments)}
-                host.logger.error('分段发送未确认（第 %d/%d 段，%s，%s），停止后续发送',
-                                  index + 1, len(segments), state, result.get('reason') or '')
-            else:
-                host.logger.error('发送未确认（%s，%s）', state, result.get('reason') or '')
+        if state == 'rejected' and result.get('reason') == 'silent' and not confirmed:
+            payload['_reply_outcome'] = 'silent'
             return None
-        mid = _message_id_of(result)
-        if mid is not None:
-            message_ids.append(mid)
-            if message_id is None:
-                message_id = mid
-    payload['_reply_delivery'] = 'confirmed'
+        failure = state or 'unknown'
+        if len(segments) > 1:
+            host.logger.error('分段发送未确认（第 %d/%d 段，%s，%s），停止后续发送',
+                              index + 1, len(segments), state, result.get('reason') or '')
+        else:
+            host.logger.error('发送未确认（%s，%s）', state, result.get('reason') or '')
+        break
+
+    partial = bool(confirmed) and len(confirmed) < len(segments)
     if len(segments) > 1:
-        payload['_delivery_segments'] = {'sent': len(segments), 'total': len(segments)}
-        host.logger.info('分段发送完成：%d 条', len(segments))
+        payload['_delivery_segments'] = {'sent': len(confirmed), 'total': len(segments)}
+    if failure:
+        payload['_delivery_failure'] = failure
+        payload['_reply_outcome'] = SEND_STATE_OUTCOME.get(failure, 'send_failed')
+        payload['_reply_delivery'] = 'partial' if partial else failure
+        if not confirmed:
+            return None
+        text = ''.join(confirmed)
+        host.logger.info('部分送达：%d/%d 条，停止=%s', len(confirmed), len(segments), failure)
+    else:
+        payload['_reply_delivery'] = 'confirmed'
+        if len(segments) > 1:
+            host.logger.info('分段发送完成：%d 条', len(segments))
+
+    message_id = message_ids[0] if message_ids else None
     # 仅确认送达后提交质量近期状态（被拒/失败/模拟不污染守卫状态）。
     quality_commit(host.ctx, quality_key, text)
-    host._msg_bump('replied')
+    host._msg_bump('partial_replies' if partial else 'replied')
     if message_id is not None:
         payload['_delivered_message_id'] = message_id
-    if len(message_ids) > 1:
+    if message_ids and len(segments) > 1:
         payload['_delivered_message_ids'] = list(message_ids)
     payload["_sent_text"] = text
     conv_key = host._conv_key(payload)
@@ -183,22 +216,30 @@ def send_and_commit(host, payload, text, kind, key, quality_key, why='', finish_
     if reviews is not None and not payload.get('_delivery_fallback'):
         try:
             snapshot = payload.get('_review_snapshot')
-            if isinstance(snapshot, dict):
+            if partial:
+                # 仅记录已确认前缀，禁用完整回复的曝光反馈，不把未发送原文写成审核结果。
+                snapshot = {'sent_text': text, 'delivered_message_id': str(message_id or ''),
+                            'delivered_message_ids': list(message_ids), 'delivery': 'partial',
+                            'delivery_segments': dict(payload.get('_delivery_segments') or {}),
+                            'delivery_failure': failure}
+            elif isinstance(snapshot, dict):
                 snapshot = dict(snapshot, sent_text=text, delivered_message_id=str(message_id or ''))
-            traces = payload.get('_exposure_traces')
+            traces = [] if partial else payload.get('_exposure_traces')
+            review_why = ('%s:partial_delivery' % why).lstrip(':') if partial else why
             dkey = ('msg:%s:%s:%s' % (kind, key, message_id)) if message_id else None
             try:
-                rid = reviews.record(payload, text, why=why, context=host._review_context(payload),
+                rid = reviews.record(payload, text, why=review_why, context=host._review_context(payload),
                                      snapshot=snapshot, traces=traces, delivery_key=dkey)
             except TypeError:
-                rid = reviews.record(payload, text, why=why, context=host._review_context(payload),
+                rid = reviews.record(payload, text, why=review_why, context=host._review_context(payload),
                                      snapshot=snapshot)
             if rid:
                 payload['_review_rid'] = rid
         except Exception as error:
             host.logger.warning('记录回复失败: %s', type(error).__name__)
     meme = host.ctx.get('meme')
-    if meme is not None and not payload.get('_delivery_fallback'):
+    if (not partial and meme is not None and not payload.get('_delivery_fallback')
+            and _send_allowed(host, payload, kind, key)):
         try:
             raw_text = payload.get('text') or ''
             if kind == 'group':
@@ -210,8 +251,6 @@ def send_and_commit(host, payload, text, kind, key, quality_key, why='', finish_
                 meme.maybe_send(payload, raw_text, text)
         except Exception as error:
             host.logger.warning('发表情出错: %s', type(error).__name__)
-    if getattr(host, '_closed', False):
-        return None
     memory = host.ctx.get('memory')
     try:
         assist_permit = None
@@ -240,6 +279,9 @@ def send_and_commit(host, payload, text, kind, key, quality_key, why='', finish_
     except Exception:
         host.logger.exception('回复已发送，但记忆写入失败')
     payload.pop('_turn_policy', None)
+    # 不触发依赖完整回复的自动学习等订阅者。部分已送达前缀已写入会话记忆与审核。
+    if partial or getattr(host, '_closed', False):
+        return None
     host.ctx.bus.emit('reply', {'payload': payload, 'text': text, 'why': why})
     return text
 
@@ -248,13 +290,16 @@ def finish_reply(host, payload, result):
     """一轮回复结束后的媒体追踪与认知/情绪反馈（不负责 contextvar 复位）。"""
     turn = payload.get('_turn_id') if isinstance(payload, dict) else None
     events = media_trace.event_ids(payload.get('batch') or [payload])
-    generated = bool(result)
-    sent = bool(payload.get("_sent_text") or result) and payload.get("_reply_outcome") not in (
+    partial = payload.get('_reply_delivery') == 'partial'
+    generated = bool(result or payload.get('_sent_text'))
+    sent = partial or (bool(payload.get("_sent_text") or result) and payload.get("_reply_outcome") not in (
         "generation_failed", "send_failed", "send_unknown", "send_queued",
-        "simulated", "silent", "empty", "user_space")
+        "simulated", "silent", "empty", "user_space"))
     outcome = payload.get("_reply_outcome") or ""
     fallback = bool(payload.get("_delivery_fallback"))
-    if sent:
+    if partial:
+        status, reason = 'partial', payload.get('_delivery_failure') or 'unknown'
+    elif sent:
         status, reason = 'sent', ('fallback' if fallback else None)
     elif outcome in ("generation_failed", "send_failed", "send_unknown", "send_queued"):
         status, reason = 'error', outcome

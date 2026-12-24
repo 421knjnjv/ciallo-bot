@@ -88,9 +88,15 @@ class Agent:
                 logger.warning('模型输出被截断且工具调用不完整，未执行工具（%d 个）', len(calls))
                 return (message.get('content') or '').strip(), trace
             if not calls:
+                content = message.get('content') or ''
                 if isinstance(meta, dict):
                     meta['finish_reason'] = finish
-                return (message.get('content') or '').strip(), trace
+                    if finish == 'length':
+                        # 继续使用最终真正送给模型的历史，包含已执行工具的结果。
+                        # 仅作为本轮内存状态，不修改调用者消息、不重放工具。
+                        meta['continuation_history'] = model_budget.clean_messages(fitted['messages'])
+                        return content, trace
+                return content.strip(), trace
             # 强制只作用在第一步；后面放开，避免每一步都被按着搜
             specs = all_specs
             force = None

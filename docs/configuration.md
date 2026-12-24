@@ -15,6 +15,13 @@
 | `bili.enabled`、`bili.default_groups`、`bili.proxy`、`bili.credentials_file` | B 站链接解析的启用开关、默认群、代理与可选登录凭据文件，见 [B 站视频自动摘要](bili.md)。默认关闭且默认群为空。 |
 | `memory.v2_learning` | 启用 v2 学习调度（仅 SQLite 后端），默认关闭，见 [记忆、词库与学习 v2 实现说明](cognition-v2-implementation.md)。 |
 
+## 截断续写与分段投递
+
+- `persona.continuation_max_segments`：额外续写次数，默认 4，设为 0 禁止自动续写。仅 `finish_reason=length` 的文本触发；工具调用被截断不自动执行或重放。
+- `persona.continuation_max_chars`：自动续写目标总字符上限，默认 12000；不会截掉初始已生成内容。发生输出预算或工具证据不足时停止，保留已完成内容。
+- `persona.send_segment_chars`：截断续写回复的单条字符上限，默认 0（使用 `persona.message_chars`）。完整非截断回复保持原发送方式。分段最多 32 条，超过上限整轮不发送，避免极小分段刷屏。
+- 每段发送前重新核验群聊开关；遇拒绝、未知状态或关闭即停止，不自动重发。已确认部分以 `partial` 状态记录消息 ID、记忆和待人工审核的确认前缀；未确认内容不作为已投递记忆或完整回复反馈。
+
 ## 凭据
 
 模型使用 `llm.key_env` 或 `llm.key_file`。视觉可单独配置 `vision.key_env` 或 `vision.key_file`。视觉调用仅在端点完全一致时可复用聊天凭据。搜索使用 `websearch.key_env` 或 `websearch.key_file`。余额服务配置 `morning.balance_url` 和 `morning.balance_key_env` 或 `morning.balance_key_file`。

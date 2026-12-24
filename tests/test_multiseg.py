@@ -294,8 +294,8 @@ class ContinuationTests(Base):
     def test_duplicate_empty_error_segments_stop(self):
         base_text = '这是一段被截断的比较长的前缀内容'
         cases = [
-            ({'content': base_text[-8:] + '继续', 'finish_reason': 'stop'}, 'duplicate'),
-            ({'content': base_text + '多余', 'finish_reason': 'stop'}, 'duplicate'),
+            ({'content': base_text[-8:], 'finish_reason': 'stop'}, 'duplicate'),
+            ({'content': base_text, 'finish_reason': 'stop'}, 'duplicate'),
             ({'content': '   ', 'finish_reason': 'length'}, 'empty_segment'),
             (RuntimeError('boom'), 'error'),
         ]
@@ -404,15 +404,19 @@ class SilentAndFailureTests(Base):
         self.assertEqual(len(self.sender_calls), 2)
         self.assertEqual(len(self.sent), 1)
         self.assertEqual(payload['_reply_outcome'], 'send_failed')
-        self.assertEqual(payload['_reply_delivery'], 'rejected')
+        self.assertEqual(payload['_reply_delivery'], 'partial')
+        self.assertEqual(payload['_delivery_failure'], 'rejected')
         expected_total = len(split_segments('第一段内容第一段内容第二段内容第二段内容', 10))
         self.assertEqual(payload['_delivery_segments'], {'sent': 1, 'total': expected_total})
         self.assertTrue(any('分段发送未确认' in e for e in persona.logger.errors),
                         persona.logger.errors)
-        self.assertNotIn('_sent_text', payload)
-        self.assertEqual(self.quality.commits, [])
-        self.assertEqual(self.reviews.records, [])
-        self.assertEqual([r for r in self.memory.rows if r[2] == 'assistant'], [])
+        self.assertEqual(payload['_delivered_message_id'], 1)
+        self.assertEqual(payload['_delivered_message_ids'], [1])
+        self.assertEqual([t for _key, t in self.quality.commits], self.sent)
+        self.assertEqual(self.reviews.records, self.sent)
+        self.assertEqual([r[3] for r in self.memory.rows if r[2] == 'assistant'], self.sent)
+        self.assertEqual(self.replies, [])  # 部分投递不触发完整回复订阅者。
+        self.assertEqual(self.ctx.meter.snapshot()['effective_replies'], 1)
 
     def test_tool_calls_finish_reason_length_not_executed(self):
         executed = []
@@ -471,6 +475,146 @@ class SilentAndFailureTests(Base):
         self.assertEqual(executed, [])
         self.assertEqual(self.sent, [])
         self.assertEqual(payload2['_reply_outcome'], 'empty')
+
+
+class ContinuationBoundaryTests(Base):
+    def test_tool_evidence_preserved_without_replaying_tool(self):
+        seen, executed = [], []
+        marker = 'SYNTHETIC_TOOL_EVIDENCE'
+        def complete(messages, **kw):
+            seen.append(messages)
+            return {'content': '后续部分。', 'finish_reason': 'stop'}
+        def tool_chat(messages, specs, **kw):
+            if not executed:
+                return {'content': '', 'finish_reason': 'tool_calls', 'tool_calls': [
+                    {'id': 'fixture', 'function': {'name': 'fixture_read', 'arguments': '{}'}}]}
+            self.assertIn(marker, str(messages))
+            return {'content': '前半部分。', 'finish_reason': 'length'}
+        host = self.build(complete, complete=complete)
+        host.ctx.provide('llm:tools', tool_chat)
+        host.ctx.tools.register(Tool('fixture_read', '合成测试', {'type': 'object', 'properties': {}},
+                                    lambda: executed.append(1) or {'ok': True, 'result': marker},
+                                    danger='low'))
+        text, trace = host.generate([{'role': 'user', 'content': '检查记录'}], 'group')
+        self.assertEqual(text, '前半部分。后续部分。')
+        self.assertEqual(len(executed), 1)
+        self.assertEqual(len(trace), 1)
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(any(m.get('role') == 'tool' and marker in m.get('content', '')
+                            for m in seen[0]))
+
+    def test_continuation_stops_when_tool_evidence_would_be_removed(self):
+        calls = []
+        host = self.build(lambda *a, **k: calls.append(1) or '不应调用')
+        messages = [{'role': 'user', 'content': '检查记录'},
+                    {'role': 'assistant', 'content': '', 'tool_calls': [
+                        {'id': 'fixture', 'function': {'name': 'fixture_read', 'arguments': '{}'}}]},
+                    {'role': 'tool', 'tool_call_id': 'fixture', 'content': '合成工具证据'}]
+        with patch.object(host, '_fit_model_messages', return_value=messages[:1]):
+            text, info = host._continue_if_truncated(messages, '已有内容', 'length')
+        self.assertEqual(text, '已有内容')
+        self.assertEqual(info['stop'], 'budget_exceeded')
+        self.assertEqual(calls, [])
+
+    def test_partial_delivery_excluded_from_automatic_review(self):
+        from plugins.autoreview import AutoReviewPlugin
+        self.assertTrue(AutoReviewPlugin._is_partial_delivery(
+            {'snapshot': {'delivery': 'partial'}, 'trigger': 'at'}))
+        self.assertTrue(AutoReviewPlugin._is_partial_delivery({'trigger': 'at:partial_delivery'}))
+        self.assertFalse(AutoReviewPlugin._is_partial_delivery(
+            {'snapshot': {'delivery': 'confirmed'}, 'trigger': 'at'}))
+
+    def test_truncated_tool_nonempty_text_does_not_claim_success(self):
+        executed, continued = [], []
+        host = self.build(lambda *a, **k: continued.append(1) or '错误续写')
+        host.ctx.provide('llm:tools', lambda *a, **k: {
+            'content': '检查已经完成，结果正常。', 'finish_reason': 'length',
+            'tool_calls': [{'id': 'c', 'function': {'name': 'fixture_read', 'arguments': '{}'}}]})
+        host.ctx.tools.register(Tool('fixture_read', '合成测试', {'type': 'object', 'properties': {}},
+                                     lambda: executed.append(1) or {'ok': True}, danger='low'))
+        result = host.reply(self.payload('测试角色检查模拟文件'), 'at')
+        self.assertEqual(executed, [])
+        self.assertEqual(continued, [])
+        self.assertIn('未执行', result)
+        self.assertNotIn('结果正常', result)
+
+    def test_raw_whitespace_preserves_code_across_model_chunks(self):
+        # 真接口保留 raw message，即使兼容字段 content 已被 strip。
+        script = [
+            {'content': 'x = 1', 'message': {'content': 'x = 1\n'}, 'finish_reason': 'length'},
+            {'content': 'y = 2', 'message': {'content': 'y = 2\n'}, 'finish_reason': 'stop'},
+        ]
+        host = self.build(lambda messages, **kw: script.pop(0))
+        result, _ = host.generate([{'role': 'user', 'content': '写代码'}], 'group')
+        self.assertEqual(result, 'x = 1\ny = 2\n')
+        compile(result, '<fixture>', 'exec')
+        script[:] = [
+            {'content': 'if True:\n', 'finish_reason': 'length'},
+            {'content': '    x = 1\n', 'finish_reason': 'stop'},
+        ]
+        result, _ = host.generate([{'role': 'user', 'content': '写代码'}], 'group')
+        self.assertEqual(result, 'if True:\n    x = 1\n')
+        compile(result, '<fixture>', 'exec')
+
+    def test_overlap_retains_new_suffix(self):
+        prefix = '这是一段被截断的比较长的前缀内容'
+        for piece in (prefix[-8:] + '继续内容', prefix + '继续内容'):
+            script = [{'content': prefix, 'finish_reason': 'length'},
+                      {'content': piece, 'finish_reason': 'stop'}]
+            host = self.build(lambda messages, **kw: script.pop(0))
+            result, _ = host.generate([{'role': 'user', 'content': '长回复'}], 'group')
+            self.assertEqual(result, prefix + '继续内容')
+            self.assertEqual(host._get_continuation_info()['stop'], 'completed')
+
+    def test_group_off_mid_delivery_stops_and_commits_only_prefix(self):
+        from plugins.groupctl import GroupControlPlugin
+        frames = [{'content': '第一段内容第一段内容', 'finish_reason': 'length'},
+                  {'content': '第二段内容第二段内容', 'finish_reason': 'stop'}]
+        def sender(payload, text):
+            self.sent.append(text)
+            ctl.set(GROUP, 'off')
+            return {'status': 'ok', 'retcode': 0, 'data': {'message_id': 101}}
+        host = self.build(lambda messages, **kw: frames.pop(0), sender=sender,
+                          **{'persona.send_segment_chars': 10})
+        ctl = GroupControlPlugin(host.ctx)
+        ctl.setup()
+        payload = self.payload()
+        self.assertIsNone(host.reply(payload, 'at'))
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(ctl.mode(GROUP), 'off')
+        self.assertEqual(payload['_reply_delivery'], 'partial')
+        self.assertEqual(payload['_delivery_failure'], 'disabled')
+        self.assertEqual(payload['_delivered_message_ids'], [101])
+        self.assertEqual([r[3] for r in self.memory.rows if r[2] == 'assistant'], self.sent)
+        self.assertEqual(self.reviews.records, self.sent)
+        self.assertEqual(self.replies, [])
+
+    def test_unknown_mid_delivery_records_prefix_never_retries(self):
+        frames = [{'content': '第一段内容第一段内容', 'finish_reason': 'length'},
+                  {'content': '第二段内容第二段内容', 'finish_reason': 'stop'}]
+        def sender(payload, text):
+            self.sender_calls.append(text)
+            if len(self.sender_calls) == 1:
+                self.sent.append(text)
+                return {'status': 'ok', 'retcode': 0, 'data': {'message_id': 101}}
+            raise TimeoutError('synthetic unknown')
+        host = self.build(lambda messages, **kw: frames.pop(0), sender=sender,
+                          **{'persona.send_segment_chars': 10})
+        payload = self.payload()
+        self.assertIsNone(host.reply(payload, 'at'))
+        self.assertEqual(len(self.sender_calls), 2)
+        self.assertEqual(payload['_reply_delivery'], 'partial')
+        self.assertEqual(payload['_delivery_failure'], 'unknown')
+        self.assertEqual(payload['_delivered_message_ids'], [101])
+        self.assertEqual([r[3] for r in self.memory.rows if r[2] == 'assistant'], self.sent)
+
+    def test_segment_limit_prevents_flood(self):
+        host = self.build(lambda messages, **kw: {'content': '甲'*40, 'finish_reason': 'length'},
+                          **{'persona.send_segment_chars': 1, 'persona.continuation_max_segments': 0})
+        payload = self.payload()
+        self.assertIsNone(host.reply(payload, 'at'))
+        self.assertEqual(payload.get('_delivery_failure'), 'segment_limit')
+        self.assertEqual(self.sent, [])
 
 
 class LlmExposeTests(unittest.TestCase):

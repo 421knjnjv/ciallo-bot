@@ -35,7 +35,7 @@ from .context_builder import (
 )
 from .delivery import finish_reply, reset_reply_fields, send_and_commit
 from .continuation import (
-    continuation_messages, is_duplicate_segment, is_empty_segment,
+    continuation_messages, continuation_suffix, is_empty_segment,
 )
 from .media_context import collect_media
 from .media_jobs import MediaJobManager, snapshot_batch, snapshot_message
@@ -785,6 +785,12 @@ class PersonaPlugin(BatchingMixin, Plugin):
             try:
                 fitted = self._fit_model_messages(request_messages, kind='chat')
                 cleaned = model_budget.clean_messages(fitted)
+                # 不在续写时静默裁掉此前工具证据；无法保留则停止而非无依据续写。
+                evidence = [m for m in messages if isinstance(m, dict) and m.get('role') == 'tool']
+                retained = [m for m in cleaned if isinstance(m, dict) and m.get('role') == 'tool']
+                if evidence != retained:
+                    info['stop'] = 'budget_exceeded'
+                    break
                 target = self._completion_fn(llm if llm is not None else None)
                 piece, next_finish = self._parse_completion(
                     self.model_request(target, cleaned, kind=kind, retry=True))
@@ -806,7 +812,8 @@ class PersonaPlugin(BatchingMixin, Plugin):
             if is_silence_marker(piece):
                 info['stop'] = 'silent_segment'
                 break
-            if is_duplicate_segment(accumulated, piece):
+            piece = continuation_suffix(accumulated, piece)
+            if is_empty_segment(piece):
                 info['stop'] = 'duplicate'
                 break
             if len(accumulated) + len(piece) > max_chars:
@@ -827,16 +834,19 @@ class PersonaPlugin(BatchingMixin, Plugin):
         return accumulated, info
 
     def _parse_completion(self, data):
-        """从模型返回值解析 (文本, finish_reason)。"""
+        """保留原始文本边界；区分旧 chat 字符串与支持 finish_reason 的原始响应。"""
         if isinstance(data, dict):
             if 'finish_reason' in data or 'content' in data:
-                return (str(data.get('content') or '').strip(),
+                message = data.get('message') if isinstance(data.get('message'), dict) else {}
+                content = message.get('content', data.get('content'))
+                return (content if isinstance(content, str) else '',
                         str(data.get('finish_reason') or '') or None)
             choices = data.get('choices')
             if isinstance(choices, list) and choices:
                 choice = choices[0] if isinstance(choices[0], dict) else {}
                 message = choice.get('message') if isinstance(choice.get('message'), dict) else {}
-                return (str(message.get('content') or '').strip(),
+                content = message.get('content')
+                return (content if isinstance(content, str) else '',
                         str(choice.get('finish_reason') or '') or None)
         return (str(data or '').strip(), None)
 
@@ -848,7 +858,7 @@ class PersonaPlugin(BatchingMixin, Plugin):
         if chat_tools is None or not self.ctx.tools.tools:
             cleaned = model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))
             text, finish_reason = self._complete_chat(self.ctx.get('llm'), cleaned, kind='chat')
-            text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+            text, info = self._continue_if_truncated(cleaned, text, finish_reason, kind='chat')
             self._set_finish_reason(finish_reason, info)
             return text, []
         if self.agent is None:
@@ -868,7 +878,7 @@ class PersonaPlugin(BatchingMixin, Plugin):
         if not allowed:
             cleaned = model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))
             text, finish_reason = self._complete_chat(self.ctx.get('llm'), cleaned, kind='chat')
-            text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+            text, info = self._continue_if_truncated(cleaned, text, finish_reason, kind='chat')
             self._set_finish_reason(finish_reason, info)
             return text, []
         token = turn_actor.set(actor if scope == 'private' and not external else None)
@@ -886,9 +896,21 @@ class PersonaPlugin(BatchingMixin, Plugin):
         if trace:
             self.logger.info('本轮工具调用 %d 次：%s', len(trace),
                              ', '.join(t.get('tool') or '' for t in trace))
-        if finish_reason == 'length' and not meta.get('truncated_tools'):
-            # 文本回复（无工具调用，或工具已执行完后的最终文本）被截断：续写。
-            text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+        if meta.get('truncated_tools'):
+            # 不把未执行的调用与模型附带的成功声明当真实结果。
+            if text and text.strip():
+                text = '工具调用在生成时被截断，这次未执行该调用，无法确认完整结果。'
+            info = {'segments': 0, 'stop': 'truncated_tools', 'finish_reason': finish_reason}
+            self._set_finish_reason(None, info)
+            return text, trace
+        if finish_reason == 'length':
+            # Agent 内部历史才包含实际执行过的工具结果，绝不重跑工具。
+            history = meta.get('continuation_history')
+            if history is None and trace:
+                info = {'segments': 0, 'stop': 'missing_tool_history', 'finish_reason': finish_reason}
+            else:
+                text, info = self._continue_if_truncated(
+                    history if history is not None else messages, text, finish_reason, kind='chat')
         self._set_finish_reason(finish_reason, info)
         return text, trace
 
@@ -1221,7 +1243,7 @@ class PersonaPlugin(BatchingMixin, Plugin):
                 # their separate command path.
                 cleaned = model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))
                 text, finish_reason = self._complete_chat(self.ctx.get('llm'), cleaned, kind='chat')
-                text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+                text, info = self._continue_if_truncated(cleaned, text, finish_reason, kind='chat')
                 self._set_finish_reason(finish_reason, info)
                 trace = []
             else:

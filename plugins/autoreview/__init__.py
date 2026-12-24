@@ -87,6 +87,12 @@ class AutoReviewPlugin(Plugin):
         finally:
             self._running = False
 
+    @staticmethod
+    def _is_partial_delivery(item):
+        snapshot = item.get('snapshot')
+        return ((isinstance(snapshot, dict) and snapshot.get('delivery') == 'partial')
+                or str(item.get('trigger') or '').split(':')[-1] == 'partial_delivery')
+
     def _run(self, now, slot):
         start = float(self.state.get('last_run') or (now - 7200))
         if start >= now:
@@ -96,7 +102,10 @@ class AutoReviewPlugin(Plugin):
         messages = self._messages(start, now)
         pending = [item for item in (self.reviews.pending_since(start, limit=300) or [])
                    if float(item.get('ts') or 0) <= now]
-        judged = self._judge_all(pending) if pending else []
+        # 部分投递记录的是已确认前缀，不代表模型的完整回答；仅保留供人工检查，
+        # 避免自动把传输中断误判为人格/回答质量问题。
+        eligible = [item for item in pending if not self._is_partial_delivery(item)]
+        judged = self._judge_all(eligible) if eligible else []
 
         small, big, failed = [], [], []
         for item, result in judged:

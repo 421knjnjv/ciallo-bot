@@ -22,24 +22,34 @@ def continuation_messages(messages, accumulated):
     return out
 
 
-def is_duplicate_segment(existing, new):
-    """新段为空、整体已在原文中、或开头重复原段尾部 → 视为重复，应停止续写。"""
-    body = str(new or '').strip()
-    if not body:
-        return True
-    text = str(existing or '').rstrip()
+def continuation_suffix(existing, new):
+    """只去掉确定的重复前缀；保留新内容和原本的换行、缩进。
+
+    完全重复返回空串。短于四个非空白字符的重叠不够可靠，
+    不自动裁剪（尤其是代码换行及缩进）。
+    """
+    text = str(existing or '')
+    body = str(new or '')
+    if not body.strip():
+        return ''
     if not text:
-        return False
-    if body in text:
-        return True
-    tail = text[-min(len(text), DUP_WINDOW):]
-    if tail and body.startswith(tail):
-        return True
+        return body
+    # 整段完全重复，或模型从全文开头重新开始写。
+    if body in text or body.strip() == text.strip():
+        return ''
+    if len(text.strip()) >= 4 and body.startswith(text):
+        return body[len(text):]
     max_len = min(len(text), len(body), DUP_WINDOW)
     for size in range(max_len, 3, -1):
-        if text.endswith(body[:size]):
-            return True
-    return False
+        overlap = body[:size]
+        if len(overlap.strip()) >= 4 and text.endswith(overlap):
+            return body[size:]
+    return body
+
+
+def is_duplicate_segment(existing, new):
+    """兼容调用者：只有确实没有新内容时才算重复。"""
+    return not continuation_suffix(existing, new).strip()
 
 
 def is_empty_segment(new):
