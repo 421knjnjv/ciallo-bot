@@ -30,7 +30,7 @@
 | hotreload | 0.1 | 新增插件热加载 | — | — | hotreload | — |
 | jargon | 0.1 | 黑话词库：从群聊里学、按群注入 | — | llm:raw | jargon | — |
 | kb | 0.1 | 知识库检索 | — | — | kb | — |
-| llm | 0.1 | DeepSeek / OpenAI 兼容接口 | — | — | llm, llm:raw, llm:semantic, llm:tools, llm:vision | — |
+| llm | 0.1 | DeepSeek / OpenAI 兼容接口 | — | — | llm, llm:complete, llm:raw, llm:semantic, llm:tools, llm:vision | — |
 | meme | 0.3 | 表情库 | — | onebot | meme | — |
 | memewiki | 0.1 | 梗百科：问梗时查词库再答 | — | — | memewiki | — |
 | memory | 0.2 | 分层记忆：窗口 + 衰减 + 摘要 + 检索 | — | — | memory | — |
@@ -78,6 +78,7 @@ graph LR
 - `jargon` ← jargon
 - `kb` ← kb
 - `llm` ← llm
+- `llm:complete` ← llm
 - `llm:raw` ← llm
 - `llm:semantic` ← llm
 - `llm:tools` ← llm
@@ -334,9 +335,9 @@ OneBot v11 收发明通道
 
 人格与回复生成
 
-配置段键名：`active`, `allow_high_tools`, `batch_limit`, `card`, `cards_dir`, `cognition_max_sessions`, `cognition_ttl`, `context_chars`, `editor`, `followup_window`, `groups`, `groups_file`, `max_delay`, `max_steps`, `mention_delay`, `message_chars`, `names`, `other_names`, `owner`, `owner_name`, `quote_reply`, `reply_cooldown`, `reply_delay`, `semantic_routing`
+配置段键名：`active`, `allow_high_tools`, `batch_limit`, `card`, `cards_dir`, `cognition_max_sessions`, `cognition_ttl`, `context_chars`, `continuation_max_chars`, `continuation_max_segments`, `editor`, `followup_window`, `groups`, `groups_file`, `max_delay`, `max_steps`, `mention_delay`, `message_chars`, `names`, `other_names`, `owner`, `owner_name`, `quote_reply`, `reply_cooldown`, `reply_delay`, `semantic_routing`, `send_segment_chars`
 
-源码引用的配置路径：`llm.generation_reserve_tokens`, `llm.max_context_tokens`, `llm.max_tokens`, `onebot.self_id`, `persona`, `persona.max_steps`, `reviews.cross_group`, `reviews.cross_group_mode`, `reviews.fewshot`
+源码引用的配置路径：`llm.generation_reserve_tokens`, `llm.max_context_tokens`, `llm.max_tokens`, `onebot.self_id`, `persona`, `persona.continuation_max_chars`, `persona.continuation_max_segments`, `persona.max_steps`, `persona.send_segment_chars`, `reviews.cross_group`, `reviews.cross_group_mode`, `reviews.fewshot`
 
 ### proactive
 

@@ -179,6 +179,8 @@
       "cognition_max_sessions",
       "cognition_ttl",
       "context_chars",
+      "continuation_max_chars",
+      "continuation_max_segments",
       "editor",
       "followup_window",
       "groups",
@@ -194,7 +196,8 @@
       "quote_reply",
       "reply_cooldown",
       "reply_delay",
-      "semantic_routing"
+      "semantic_routing",
+      "send_segment_chars"
     ],
     "proactive": [],
     "quality": [
@@ -880,6 +883,7 @@
       "needs": [],
       "provides": [
         "llm",
+        "llm:complete",
         "llm:raw",
         "llm:semantic",
         "llm:tools",
@@ -1112,7 +1116,10 @@
         "llm.max_tokens",
         "onebot.self_id",
         "persona",
+        "persona.continuation_max_chars",
+        "persona.continuation_max_segments",
         "persona.max_steps",
+        "persona.send_segment_chars",
         "reviews.cross_group",
         "reviews.cross_group_mode",
         "reviews.fewshot"
@@ -1404,6 +1411,9 @@
       "kb"
     ],
     "llm": [
+      "llm"
+    ],
+    "llm:complete": [
       "llm"
     ],
     "llm:raw": [

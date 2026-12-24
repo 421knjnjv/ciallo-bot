@@ -56,6 +56,8 @@ class LLMPlugin(Plugin):
         self.semantic_model = conf.get('semantic_model') or self.model
         self.provide('llm:semantic', self.classify_thread)
         self.provide('llm:tools', self.chat_with_tools)
+        # 截断续写用：返回完整 message（含 finish_reason），不改现有 chat 返回契约。
+        self.provide('llm:complete', self.chat_complete)
 
     def resolve_timeout(self, kind, timeout=None):
         """统一单次超时：未指定时按类别取默认值，并受 max_timeout 上限约束。
@@ -152,12 +154,20 @@ class LLMPlugin(Plugin):
         data = self.call(payload, timeout=timeout, kind='semantic_route')
         return (data.get('choices') or [{}])[0].get('message', {}).get('content', '')
 
+    @staticmethod
+    def _choice(data):
+        choices = data.get('choices') if isinstance(data, dict) else None
+        return choices[0] if choices and isinstance(choices[0], dict) else {}
+
     def chat_with_tools(self, messages, tools, temperature=None, max_tokens=None,
                         tool_choice=None, kind='chat'):
         """带工具的一轮：返回 message dict（可能含 tool_calls）。
 
         tool_choice 传 {'type': 'function', 'function': {'name': ...}} 时强制调那个工具，
         用来兜底模型「该搜没搜」的情况。
+        返回的 message 额外附带 finish_reason（截断时为 'length'）：兼容旧调用方
+        （仍只读 content/tool_calls）；finish_reason=length 时 tool_calls 可能不完整，
+        Agent 不得当完整工具调用执行。
         """
         payload = {'model': self.model, 'messages': messages,
                    'temperature': self.temperature if temperature is None else temperature,
@@ -168,15 +178,39 @@ class LLMPlugin(Plugin):
         # 聊天/工具默认仍保持至少 120 秒；其他类别（如 agent）按类别默认超时解析。
         timeout = max(self.timeout, TIMEOUT_DEFAULTS['tools']) if kind == 'chat' else None
         data = self.call(payload, timeout=timeout, kind=kind)
-        return (data.get('choices') or [{}])[0].get('message') or {}
+        choice = self._choice(data)
+        message = dict(choice.get('message') or {})
+        finish_reason = choice.get('finish_reason')
+        if finish_reason is not None:
+            message['finish_reason'] = str(finish_reason)
+        return message
 
     def chat(self, messages, temperature=None, max_tokens=None, kind='chat'):
         payload = {'model': self.model, 'messages': messages,
                    'temperature': self.temperature if temperature is None else temperature,
                    'max_tokens': self.max_tokens if max_tokens is None else max_tokens}
         data = self.call(payload, kind=kind)
-        content = (data.get('choices') or [{}])[0].get('message', {}).get('content')
+        content = (self._choice(data).get('message') or {}).get('content')
         return (content or '').strip()
+
+    def chat_complete(self, messages, temperature=None, max_tokens=None, kind='chat'):
+        """单轮对话但保留 finish_reason：返回 {'content', 'finish_reason', 'message'}。
+
+        供 persona 判断是否被 max_tokens 截断（finish_reason == 'length'）；
+        chat() 的返回类型保持不变。
+        """
+        payload = {'model': self.model, 'messages': messages,
+                   'temperature': self.temperature if temperature is None else temperature,
+                   'max_tokens': self.max_tokens if max_tokens is None else max_tokens}
+        data = self.call(payload, kind=kind)
+        choice = self._choice(data)
+        message = choice.get('message') or {}
+        finish_reason = choice.get('finish_reason')
+        return {
+            'content': (message.get('content') or '').strip(),
+            'finish_reason': str(finish_reason) if finish_reason is not None else '',
+            'message': message,
+        }
 
 
 def _is_timeout_error(error):
@@ -192,6 +226,8 @@ LLMPlugin.chat.accepts_kind = True
 LLMPlugin.chat.meter_kind = 'chat'
 LLMPlugin.chat_with_tools.accepts_kind = True
 LLMPlugin.chat_with_tools.meter_kind = 'chat'
+LLMPlugin.chat_complete.accepts_kind = True
+LLMPlugin.chat_complete.meter_kind = 'chat'
 LLMPlugin.classify_thread.meter_kind = 'semantic_route'
 LLMPlugin.vision_call.meter_kind = 'vision'
 

@@ -4,6 +4,7 @@
 从 persona/__init__.py 提取的第一批逻辑（V10 F2-01）。只处理“文本已经生成、
 需要发出去并落账”的部分；生成与改写流程仍保留在 persona 入口。
 """
+import re
 import time
 
 from core import delivery
@@ -16,47 +17,159 @@ SEND_STATE_OUTCOME = {
     'queued': 'send_queued',
 }
 
+_FENCE_LINE = re.compile(r'(?m)^[^\n]*```[^\n]*(?:\n|$)')
+
 
 def reset_reply_fields(payload):
     """清理上一轮遗留的回复结果字段，避免串到本轮。"""
     for name in ('_reply_outcome', '_sent_text', '_delivery_fallback',
-                 '_delivered_message_id', '_reply_delivery',
+                 '_delivered_message_id', '_delivered_message_ids',
+                 '_reply_delivery', '_delivery_segments',
                  '_review_snapshot', '_quote_message_id'):
         payload.pop(name, None)
 
 
-def send_and_commit(host, payload, text, kind, key, quality_key, why=''):
-    """发送回复并在确认送达后提交状态。返回最终回复文本或 None。"""
-    if getattr(host, '_closed', False):
-        return None
-    result = delivery.send(host.ctx, payload, text)
-    if getattr(host, '_closed', False):
-        return None
-    state = result.get('delivery')
-    if state == 'rejected' and result.get('reason') == 'silent':
-        payload['_reply_outcome'] = 'silent'
-        return None
-    if state == 'simulated':
-        # 影子模式：只记录“本来会回什么”，不写已送达记忆/审核/冷却。
-        payload["_reply_outcome"] = "simulated"
-        payload['_reply_delivery'] = 'simulated'
-        delivery.record_simulated(host.ctx, kind='reply', action='send',
-                                  payload=payload, text=text)
-        return None
-    if state != 'confirmed':
-        payload["_reply_outcome"] = SEND_STATE_OUTCOME.get(state, 'send_failed')
-        payload['_reply_delivery'] = state or 'unknown'
-        host.logger.error('发送未确认（%s，%s）', state, result.get('reason') or '')
-        return None
-    payload['_reply_delivery'] = 'confirmed'
-    # 仅确认送达后提交质量近期状态（被拒/失败/模拟不污染守卫状态）。
-    quality_commit(host.ctx, quality_key, text)
-    host._msg_bump('replied')
+def split_segments(text, limit):
+    """按自然边界把长文本切成多条消息；保留原文每一字符，拼接等于原文。
+
+    边界优先级：段落（空行）> 代码块围栏行/换行 > 句末标点 > 空格 > 硬切。
+    单条不超过 limit。短文本原样返回单条。
+    """
+    body = str(text or '')
+    try:
+        limit = int(limit or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    if limit <= 0 or len(body) <= limit:
+        return [body] if body else []
+    segments = []
+    rest = body
+    while len(rest) > limit:
+        window = rest[:limit]
+        min_cut = max(1, limit // 3)
+        cut = 0
+        # 1) 段落边界（空行）
+        pos = window.rfind('\n\n')
+        while pos > 0 and not cut:
+            cand = pos + 2
+            if cand >= min_cut:
+                cut = cand
+            else:
+                pos = window.rfind('\n\n', 0, pos)
+        # 2) 代码块围栏行（```）之后（只认完整换行结尾的围栏行）
+        if not cut:
+            fences = [match.end() for match in _FENCE_LINE.finditer(window)
+                      if window[match.start():match.end()].endswith('\n')]
+            fences = [end for end in fences if min_cut <= end <= limit and end < len(rest)]
+            if fences:
+                cut = fences[-1]
+        # 3) 换行
+        if not cut:
+            pos = window.rfind('\n')
+            while pos > 0 and not cut:
+                cand = pos + 1
+                if cand >= min_cut:
+                    cut = cand
+                else:
+                    pos = window.rfind('\n', 0, pos)
+        # 4) 句末标点 / 空格
+        if not cut:
+            for seps in ('。', '！', '？', '；', '. ', '! ', '? ', '; ', ' '):
+                pos = window.rfind(seps)
+                if pos > 0 and pos + len(seps) >= min_cut:
+                    cut = pos + len(seps)
+                    break
+        if not cut:
+            cut = limit
+        segments.append(rest[:cut])
+        rest = rest[cut:]
+    if rest:
+        segments.append(rest)
+    return segments
+
+
+def _segment_limit(host):
+    """单条消息上限：显式 send_segment_chars 优先，否则沿用 persona.message_chars。"""
+    try:
+        configured = int(getattr(host, 'send_segment_chars', 0) or 0)
+    except (TypeError, ValueError):
+        configured = 0
+    if configured > 0:
+        return max(1, configured)
+    try:
+        return max(1, int(getattr(host, 'message_chars', 8000) or 8000))
+    except (TypeError, ValueError):
+        return 8000
+
+
+def _message_id_of(result):
     message_id = result.get('message_id')
     if message_id is None and isinstance(result.get('data'), dict):
         message_id = result['data'].get('message_id')
+    return message_id
+
+
+def send_and_commit(host, payload, text, kind, key, quality_key, why='', finish_reason=None):
+    """发送回复并在确认送达后提交状态。返回最终回复文本或 None。
+
+    仅当 finish_reason == 'length'（模型输出被 max_tokens 截断）时按自然边界
+    拆成多条消息逐条发送、逐条确认；整体文本只做一次质量/记忆/审核提交。
+    其他情况保持原状：单条发送、单条确认。
+    """
+    if getattr(host, '_closed', False):
+        return None
+    if finish_reason == 'length':
+        segments = split_segments(text, _segment_limit(host))
+    else:
+        segments = [text]
+    if not segments:
+        segments = [text]
+    message_id = None
+    message_ids = []
+    for index, segment in enumerate(segments):
+        # 后续分段不重复引用同一条被回复消息，避免每段都带引用。
+        send_payload = payload if index == 0 else dict(payload, _quote_message_id='')
+        result = delivery.send(host.ctx, send_payload, segment,
+                               count_effective=(index == 0))
+        if getattr(host, '_closed', False):
+            return None
+        state = result.get('delivery')
+        if state == 'rejected' and result.get('reason') == 'silent':
+            payload['_reply_outcome'] = 'silent'
+            return None
+        if state == 'simulated':
+            # 影子模式：只记录“本来会回什么”，不写已送达记忆/审核/冷却。
+            payload["_reply_outcome"] = "simulated"
+            payload['_reply_delivery'] = 'simulated'
+            delivery.record_simulated(host.ctx, kind='reply', action='send',
+                                      payload=payload, text=text)
+            return None
+        if state != 'confirmed':
+            payload["_reply_outcome"] = SEND_STATE_OUTCOME.get(state, 'send_failed')
+            payload['_reply_delivery'] = state or 'unknown'
+            if len(segments) > 1:
+                payload['_delivery_segments'] = {'sent': index, 'total': len(segments)}
+                host.logger.error('分段发送未确认（第 %d/%d 段，%s，%s），停止后续发送',
+                                  index + 1, len(segments), state, result.get('reason') or '')
+            else:
+                host.logger.error('发送未确认（%s，%s）', state, result.get('reason') or '')
+            return None
+        mid = _message_id_of(result)
+        if mid is not None:
+            message_ids.append(mid)
+            if message_id is None:
+                message_id = mid
+    payload['_reply_delivery'] = 'confirmed'
+    if len(segments) > 1:
+        payload['_delivery_segments'] = {'sent': len(segments), 'total': len(segments)}
+        host.logger.info('分段发送完成：%d 条', len(segments))
+    # 仅确认送达后提交质量近期状态（被拒/失败/模拟不污染守卫状态）。
+    quality_commit(host.ctx, quality_key, text)
+    host._msg_bump('replied')
     if message_id is not None:
         payload['_delivered_message_id'] = message_id
+    if len(message_ids) > 1:
+        payload['_delivered_message_ids'] = list(message_ids)
     payload["_sent_text"] = text
     conv_key = host._conv_key(payload)
     host.last_bot[conv_key] = time.time()

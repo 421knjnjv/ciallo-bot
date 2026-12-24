@@ -34,6 +34,9 @@ from .context_builder import (
     force_address, force_owner_name, short_nick, strip_batch_tail,
 )
 from .delivery import finish_reply, reset_reply_fields, send_and_commit
+from .continuation import (
+    continuation_messages, is_duplicate_segment, is_empty_segment,
+)
 from .media_context import collect_media
 from .media_jobs import MediaJobManager, snapshot_batch, snapshot_message
 
@@ -144,9 +147,46 @@ class PersonaPlugin(BatchingMixin, Plugin):
         from .semantic import SemanticRouter
         self.semantic_router = SemanticRouter(conf.get("semantic_routing"))
         self.agent = None
+        # 截断续写（finish_reason=length）：最多续写段数、总字符上限；
+        # 分段发送单条上限（0 表示沿用 message_chars）。
+        try:
+            self.continuation_max_segments = max(0, int(
+                self.cfg('persona.continuation_max_segments', 4)))
+        except (TypeError, ValueError):
+            self.continuation_max_segments = 4
+        try:
+            self.continuation_max_chars = int(
+                self.cfg('persona.continuation_max_chars', 12000))
+        except (TypeError, ValueError):
+            self.continuation_max_chars = 12000
+        if self.continuation_max_chars <= 0:
+            self.continuation_max_chars = 12000
+        try:
+            self.send_segment_chars = max(0, int(
+                self.cfg('persona.send_segment_chars', 0) or 0))
+        except (TypeError, ValueError):
+            self.send_segment_chars = 0
+        self._last_finish_reason = None
+        self._finish_local = threading.local()
         self.on('message', self.on_message)
         self.provide('persona', self)
         self.logger.info('人格已加载（%d 字，群 %d 个）', len(self.prompt), len(self.active_groups()))
+
+    def _set_finish_reason(self, reason, info=None):
+        local = getattr(self, '_finish_local', None)
+        if local is None:
+            local = self._finish_local = threading.local()
+        local.reason = reason
+        local.cont = dict(info) if isinstance(info, dict) else {}
+        self._last_finish_reason = reason
+
+    def _get_finish_reason(self):
+        local = getattr(self, '_finish_local', None)
+        return getattr(local, 'reason', None) if local is not None else None
+
+    def _get_continuation_info(self):
+        local = getattr(self, '_finish_local', None)
+        return dict(getattr(local, 'cont', None) or {}) if local is not None else {}
 
     @property
     def card(self):
@@ -687,15 +727,130 @@ class PersonaPlugin(BatchingMixin, Plugin):
             reserve, kind=kind)
         return fitted.get('messages') or messages
 
+    def _completion_fn(self, fn):
+        """选择带 finish_reason 的模型入口：有 llm:complete 时优先使用，否则沿用 fn。"""
+        complete = self.ctx.get('llm:complete')
+        if complete is None:
+            return fn
+        if fn is None:
+            return complete
+        llm = self.ctx.get('llm')
+        if fn is llm or fn == llm or getattr(fn, 'meter_kind', None) == 'chat':
+            return complete
+        return fn
+
+    def _complete_chat(self, fn, messages, kind='chat', **kwargs):
+        """单轮对话并拿到 finish_reason。
+
+        返回 (文本, finish_reason)。真实 LLMPlugin 走 llm:complete（返回
+        {'content','finish_reason'}）；测试/第三方只提供 llm 时回退到
+        model_request(fn, ...) 保持兼容；若 fn 返回 dict，也能解析 finish_reason。
+        """
+        llm = self.ctx.get('llm')
+        target = self._completion_fn(fn if fn is not None else llm)
+        data = self.model_request(target, messages, kind=kind, **kwargs)
+        return self._parse_completion(data)
+
+    def _continue_if_truncated(self, messages, text, finish_reason, kind='chat'):
+        """finish_reason == 'length' 且文本非空、非 <SILENT> 时自动续写。
+
+        返回 (最终文本, 信息字典)。任何异常/上限/空段/重复段/预算超限都安全停止，
+        保留已有内容。续写沿用当前 max_tokens，不做覆盖。
+        """
+        info = {'segments': 0, 'stop': 'not_truncated' if finish_reason != 'length' else '',
+                'finish_reason': finish_reason}
+        if finish_reason != 'length':
+            return text, info
+        if not text or not text.strip():
+            info['stop'] = 'empty_initial'
+            return text, info
+        if is_silence_marker(text):
+            info['stop'] = 'silent'
+            return text, info
+        max_segments = max(0, int(getattr(self, 'continuation_max_segments', 4) or 0))
+        max_chars = int(getattr(self, 'continuation_max_chars', 12000) or 0)
+        if max_chars <= 0:
+            max_chars = 12000
+        llm = self.ctx.get('llm')
+        accumulated = text
+        info['stop'] = 'max_segments'
+        for _ in range(max_segments):
+            if getattr(self, '_closed', False):
+                info['stop'] = 'closed'
+                break
+            if len(accumulated) >= max_chars:
+                info['stop'] = 'max_chars'
+                break
+            request_messages = continuation_messages(messages, accumulated)
+            try:
+                fitted = self._fit_model_messages(request_messages, kind='chat')
+                cleaned = model_budget.clean_messages(fitted)
+                target = self._completion_fn(llm if llm is not None else None)
+                piece, next_finish = self._parse_completion(
+                    self.model_request(target, cleaned, kind=kind, retry=True))
+            except TaskBusy as error:
+                info['stop'] = 'busy'
+                self.logger.info('续写模型繁忙，停止续写（%s）', error.reason)
+                break
+            except model_budget.BudgetExceeded as error:
+                info['stop'] = 'budget_exceeded'
+                self.logger.warning('续写超出上下文预算，停止续写（%s）', error.reason)
+                break
+            except Exception as error:
+                info['stop'] = 'error'
+                self.logger.warning('续写失败，停止续写: %s', type(error).__name__)
+                break
+            if is_empty_segment(piece):
+                info['stop'] = 'empty_segment'
+                break
+            if is_silence_marker(piece):
+                info['stop'] = 'silent_segment'
+                break
+            if is_duplicate_segment(accumulated, piece):
+                info['stop'] = 'duplicate'
+                break
+            if len(accumulated) + len(piece) > max_chars:
+                # 超出总字符上限：停止续写，保留已有完整内容（不追加半段）。
+                info['stop'] = 'max_chars'
+                break
+            accumulated += piece
+            info['segments'] += 1
+            info['finish_reason'] = next_finish
+            if next_finish != 'length':
+                info['stop'] = 'completed'
+                break
+        if info['segments'] > 0:
+            self.logger.info('截断续写完成：续写 %d 段，终止=%s，共 %d 字',
+                             info['segments'], info['stop'], len(accumulated))
+        else:
+            self.logger.info('模型输出被截断，未产生有效续写（终止=%s）', info['stop'])
+        return accumulated, info
+
+    def _parse_completion(self, data):
+        """从模型返回值解析 (文本, finish_reason)。"""
+        if isinstance(data, dict):
+            if 'finish_reason' in data or 'content' in data:
+                return (str(data.get('content') or '').strip(),
+                        str(data.get('finish_reason') or '') or None)
+            choices = data.get('choices')
+            if isinstance(choices, list) and choices:
+                choice = choices[0] if isinstance(choices[0], dict) else {}
+                message = choice.get('message') if isinstance(choice.get('message'), dict) else {}
+                return (str(message.get('content') or '').strip(),
+                        str(choice.get('finish_reason') or '') or None)
+        return (str(data or '').strip(), None)
+
     def generate(self, messages, kind, force_tool=None, actor=None, external=False):
         """有工具走 agent 循环，没有就单轮。返回 (文本, 工具轨迹)。"""
         # 同一逻辑轮次内外部标记只允许由假变真，合并所有可信来源。
         external = bool(turn_external.get() or external)
         chat_tools = self.ctx.get('llm:tools')
         if chat_tools is None or not self.ctx.tools.tools:
-            return self.model_request(
-                self.ctx.get('llm'),
-                model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))), []
+            cleaned = model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))
+            text, finish_reason = self._complete_chat(self.ctx.get('llm'), cleaned, kind='chat')
+            text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+            self._set_finish_reason(finish_reason, info)
+            return text, []
         if self.agent is None:
             def gated(messages, specs, **kwargs):
                 return self.model_request(chat_tools, messages, specs, **kwargs)
@@ -711,21 +866,30 @@ class PersonaPlugin(BatchingMixin, Plugin):
             allowed = {name for name in allowed
                        if str(getattr(self.ctx.tools.get(name), 'danger', 'low')) != 'high'}
         if not allowed:
-            return self.model_request(
-                self.ctx.get('llm'),
-                model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))), []
+            cleaned = model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))
+            text, finish_reason = self._complete_chat(self.ctx.get('llm'), cleaned, kind='chat')
+            text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+            self._set_finish_reason(finish_reason, info)
+            return text, []
         token = turn_actor.set(actor if scope == 'private' and not external else None)
         ext_token = turn_external.set(True) if external else None
+        meta = {}
         try:
             text, trace = self.agent.run(messages, allowed=allowed, scope=scope,
-                                         force_tool=force_tool)
+                                         force_tool=force_tool, meta=meta)
         finally:
             turn_actor.reset(token)
             if ext_token is not None:
                 turn_external.reset(ext_token)
+        finish_reason = meta.get('finish_reason')
+        info = {'segments': 0, 'stop': 'not_truncated'}
         if trace:
             self.logger.info('本轮工具调用 %d 次：%s', len(trace),
                              ', '.join(t.get('tool') or '' for t in trace))
+        if finish_reason == 'length' and not meta.get('truncated_tools'):
+            # 文本回复（无工具调用，或工具已执行完后的最终文本）被截断：续写。
+            text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+        self._set_finish_reason(finish_reason, info)
         return text, trace
 
     # ------------------------------------------------ 自主搜索兜底
@@ -764,8 +928,14 @@ class PersonaPlugin(BatchingMixin, Plugin):
             # 引入外部检索内容后的重答阶段不沿用可执行高权限操作的主体上下文。
             if scope is not None:
                 scope.__enter__()
-            retry, retry_trace = self.generate(messages, payload.get('kind'),
-                                               force_tool='web_search')
+            saved = self._get_finish_reason(), self._get_continuation_info()
+            try:
+                retry, retry_trace = self.generate(messages, payload.get('kind'),
+                                                   force_tool='web_search')
+            except Exception:
+                # 重试失败保留原回答的 finish_reason，避免原截断文本被当短回复单条硬发。
+                self._set_finish_reason(saved[0], saved[1])
+                raise
         except model_budget.BudgetExceeded as error:
             self.logger.warning('强制搜索重试超出上下文预算（%s）', error.reason)
             return text, trace
@@ -780,6 +950,8 @@ class PersonaPlugin(BatchingMixin, Plugin):
             self.logger.info('自主搜索：原回答是不确定，强制搜一次后重答（%d 次工具）',
                              len(retry_trace))
             return retry, retry_trace
+        # 重答未采用：恢复原回答的 finish_reason/续写信息。
+        self._set_finish_reason(saved[0], saved[1])
         return text, trace
 
     def allowed_tools(self, scope):
@@ -1040,16 +1212,18 @@ class PersonaPlugin(BatchingMixin, Plugin):
             if kind == 'group' and messages:
                 messages.insert(1, {'role': 'system', 'content': self.EVIDENCE_BLOCK})
             self._freeze_review_snapshot(payload, messages)
+            self._set_finish_reason(None, {'segments': 0, 'stop': 'not_truncated'})
             if (payload.get('_has_media_material') or payload.get('images')
                     or payload.get('image_meta') or payload.get('forwards')
                     or payload.get('_media_injection')):
                 # External visual/forward material is for reading, never grants
                 # the model authority to call actions. Explicit tool commands use
                 # their separate command path.
-                text, trace = self.model_request(
-                    self.ctx.get('llm'),
-                    model_budget.clean_messages(self._fit_model_messages(messages, kind='chat')),
-                    kind='chat'), []
+                cleaned = model_budget.clean_messages(self._fit_model_messages(messages, kind='chat'))
+                text, finish_reason = self._complete_chat(self.ctx.get('llm'), cleaned, kind='chat')
+                text, info = self._continue_if_truncated(messages, text, finish_reason, kind='chat')
+                self._set_finish_reason(finish_reason, info)
+                trace = []
             else:
                 external_now = bool(turn_external.get() or payload.get('_external_material'))
                 actor = trusted_actor(self.ctx, payload)
@@ -1283,7 +1457,8 @@ class PersonaPlugin(BatchingMixin, Plugin):
             allowed, _mode = group_mode_allows(ctl, key, mention=mentioned)
             if not allowed:
                 return None
-        return send_and_commit(self, payload, text, kind, key, quality_key, why=why)
+        return send_and_commit(self, payload, text, kind, key, quality_key, why=why,
+                               finish_reason=self._get_finish_reason())
 
     # 供其他插件在写记忆时调用
     def record_incoming(self, payload):

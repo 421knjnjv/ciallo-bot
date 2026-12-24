@@ -31,11 +31,13 @@ class Agent:
         return json.dumps({'truncated': True, 'preview': preview}, ensure_ascii=False)
 
     def run(self, messages, allowed=None, scope='all', temperature=None, max_tokens=None,
-            force_tool=None):
+            force_tool=None, meta=None):
         """返回 (回复文本, 执行轨迹)。轨迹里记录每次工具调用，便于审计和调参。
 
         force_tool：第一步强制调指定工具，用来兜底「该搜没搜」。
         只锁第一步，拿到结果后放开全部工具，模型想继续查还能继续。
+        meta：可选 dict，写入最后一轮的 finish_reason 与 truncated_tools
+        （finish_reason=length 且带 tool_calls 时工具调用可能不完整，不得执行）。
         """
         all_specs = self.tools.specs(allowed=allowed, scope=scope)
         excluded = set()
@@ -55,6 +57,7 @@ class Agent:
         reserve = self.reserve_tokens
         if reserve is None:
             reserve = max_tokens if max_tokens else 1024
+        finish_reason = None
         for step in range(self.max_steps):
             try:
                 fitted = model_budget.fit_payload(
@@ -74,8 +77,19 @@ class Agent:
                 return '', trace
             if message is None:
                 return '', trace
+            finish = str(message.get('finish_reason') or '') or None
+            finish_reason = finish
             calls = message.get('tool_calls') or []
+            if finish == 'length' and calls:
+                # 输出被 max_tokens 截断时 tool_calls 可能不完整：不得当完整工具调用执行。
+                if isinstance(meta, dict):
+                    meta['finish_reason'] = finish
+                    meta['truncated_tools'] = True
+                logger.warning('模型输出被截断且工具调用不完整，未执行工具（%d 个）', len(calls))
+                return (message.get('content') or '').strip(), trace
             if not calls:
+                if isinstance(meta, dict):
+                    meta['finish_reason'] = finish
                 return (message.get('content') or '').strip(), trace
             # 强制只作用在第一步；后面放开，避免每一步都被按着搜
             specs = all_specs
@@ -121,4 +135,6 @@ class Agent:
                 all_specs = [s for s in all_specs if _danger(s) != 'high']
                 specs = all_specs
         logger.info('达到最大步数 %d，返回空', self.max_steps)
+        if isinstance(meta, dict):
+            meta['finish_reason'] = finish_reason
         return '', trace

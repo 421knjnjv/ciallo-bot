@@ -292,8 +292,12 @@ def is_silence_marker(text):
 is_silent_marker = is_silence_marker
 
 
-def send(ctx, payload, text):
-    """统一发送文本消息（调用方仍需自行做 outbound_check）。"""
+def send(ctx, payload, text, count_effective=True):
+    """统一发送文本消息（调用方仍需自行做 outbound_check）。
+
+    count_effective=False 用于同一轮回复的后续分段：仍逐条确认送达，
+    但不重复计入“单次有效回复”统计（整轮只计一次）。
+    """
     if is_silence_marker(text):
         result = make('rejected', reason='silent')
         record_result(ctx, result, channel='send')
@@ -319,7 +323,7 @@ def send(ctx, payload, text):
         return result
     result = normalize_result(raw)
     record_result(ctx, result, channel='send')
-    if result.get('delivery') == 'confirmed':
+    if result.get('delivery') == 'confirmed' and count_effective:
         # 单次有效回复平均成本：所有经统一发送确认的真实文本回复都计入（V10 F1-03）。
         meter = getattr(ctx, 'meter', None)
         if meter is not None:
